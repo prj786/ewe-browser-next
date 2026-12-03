@@ -55,8 +55,14 @@ pub fn fits(page: &str, saved: &str) -> bool {
 
 /// The logins for `origin`, best first (exact host before related).
 pub fn logins_for(origin: &str, list: &Value) -> Value {
+    Value::Array(logins_ranked(origin, list).into_iter().map(|(v, _)| v).collect())
+}
+
+/// Like `logins_for`, with whether each login is for the exact host (the
+/// save decision of a sign-up counts only those).
+pub fn logins_ranked(origin: &str, list: &Value) -> Vec<(Value, bool)> {
     let Some((_, page_host, _)) = origin_parts(origin) else {
-        return json!([]);
+        return vec![];
     };
     let mut out: Vec<(u8, Value)> = Vec::new();
     for item in list.get("items").and_then(Value::as_array).into_iter().flatten() {
@@ -81,7 +87,12 @@ pub fn logins_for(origin: &str, list: &Value) -> Value {
     out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| {
         a.1["username"].as_str().unwrap_or("").cmp(b.1["username"].as_str().unwrap_or(""))
     }));
-    Value::Array(out.into_iter().map(|(_, v)| v).collect())
+    out.into_iter().map(|(rank, v)| (v, rank == 0)).collect()
+}
+
+/// The host as people say it (no `www.`).
+pub fn display_host(origin: &str) -> String {
+    origin_parts(origin).map(|(_, h, _)| h.strip_prefix("www.").unwrap_or(&h).to_string()).unwrap_or_default()
 }
 
 /// Every http(s) origin that has a Safe login, once each. Firefox isolates

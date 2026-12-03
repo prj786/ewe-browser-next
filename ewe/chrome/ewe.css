@@ -364,3 +364,52 @@ sidebar-main {
 .ewe-safe-row.note {
   color: var(--text-muted);
 }
+
+/* 2g. "Save this login to Safe?" (EweSafePrompt.sys.mjs) */
+#ewe-safe-prompt {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  --panel-padding: 0;
+  --panel-background: transparent;
+  --panel-border-color: transparent;
+}
+.ewe-safe-prompt {
+  width: 360px;
+  padding: var(--space-md);
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--rounded);
+  box-shadow: var(--shadow-float);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+}
+.ewe-safe-prompt .title {
+  font-weight: var(--font-weight-medium, 500);
+}
+.ewe-safe-prompt .who {
+  margin-top: var(--space-xs);
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+}
+.ewe-safe-prompt .buttons {
+  display: flex;
+  gap: var(--space-s);
+  margin-top: var(--space-md);
+}
+.ewe-safe-prompt button {
+  appearance: none;
+  height: var(--control-md);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--secondary);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+}
+.ewe-safe-prompt button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}

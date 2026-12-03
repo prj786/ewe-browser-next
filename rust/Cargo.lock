@@ -15,6 +15,7 @@ dependencies = [
  "notify",
  "safe-client",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

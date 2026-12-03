@@ -11,6 +11,7 @@
 //! It exits when stdin closes (the browser is gone). Nothing else listens:
 //! the pipe is private to the two processes.
 
+mod capture;
 mod safe;
 mod theme;
 
@@ -79,6 +80,108 @@ fn safe_reveal(origin: &str, id: &str, field: &str) -> Result<Value, String> {
     Ok(json!({ "ok": true, "username": login["username"], "value": reply.get("value") }))
 }
 
+static CAPTURES: std::sync::OnceLock<capture::Captures> = std::sync::OnceLock::new();
+
+fn captures() -> &'static capture::Captures {
+    CAPTURES.get_or_init(capture::Captures::default)
+}
+
+/// Equal without leaking where they differ through timing.
+fn same_secret(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Decide what to offer for a captured login (decide.ts), comparing the
+/// candidates' passwords here, in Rust. Returns the window's prompt (no
+/// password) or {mode: "none"}; the capture stays here until settled.
+fn safe_decide(mut c: capture::Capture) -> Value {
+    let host = safe::display_host(&c.origin);
+    let status = safe_client::call("status", json!({}), safe_client::FAST);
+    let locked = status.get("locked") == Some(&json!(true));
+    if !safe_ok(&status) || status.get("set_up") == Some(&json!(false)) {
+        return json!({ "mode": "none", "why": "safe-unavailable" });
+    }
+    if locked {
+        c.decision = None;
+        let id = captures().put(c);
+        let c = captures().take(&id).expect("just put");
+        let prompt = capture::prompt_json(&id, &c, &host, true);
+        captures().put_back(&id, c);
+        return prompt;
+    }
+    let list = safe_client::call("list", json!({ "kind": "login" }), safe_client::FAST);
+    if !safe_ok(&list) {
+        return json!({ "mode": "none", "why": "list-failed" });
+    }
+    let ranked = safe::logins_ranked(&c.origin, &list);
+    let mut candidates = Vec::new();
+    for (login, exact) in capture::to_check(&c.username, &ranked, c.kind) {
+        let id = login["id"].as_str().unwrap_or("").to_string();
+        let mut reply = safe_client::call("reveal", json!({ "id": id, "field": "password" }), safe_client::FAST);
+        let same = reply.get("value").and_then(Value::as_str).is_some_and(|v| same_secret(v, &c.password));
+        if let Some(Value::String(v)) = reply.get_mut("value") {
+            zeroize::Zeroize::zeroize(v);
+        }
+        candidates.push(capture::Candidate {
+            id,
+            title: login["title"].as_str().unwrap_or("").to_string(),
+            username: login["username"].as_str().unwrap_or("").to_string(),
+            same_password: same,
+            exact: *exact,
+        });
+    }
+    let decision = capture::decide(&c.username, &candidates, c.kind);
+    if decision == capture::Decision::None {
+        return json!({ "mode": "none", "why": "already-saved" });
+    }
+    c.decision = Some(decision);
+    let id = captures().put(c);
+    let c = captures().take(&id).expect("just put");
+    let prompt = capture::prompt_json(&id, &c, &host, false);
+    captures().put_back(&id, c);
+    prompt
+}
+
+fn safe_settle(prompt_id: &str, action: &str) -> Value {
+    let Some(mut c) = captures().take(prompt_id) else {
+        return json!({ "ok": false, "error": "gone", "message": "That prompt has expired." });
+    };
+    let host = safe::display_host(&c.origin);
+    match (action, c.decision.clone()) {
+        ("dismiss" | "never", _) => json!({ "ok": true }),
+        ("unlock", _) => {
+            let out = std::process::Command::new(tool("EWE_SAFE_BIN", "ewe-safe")).args(["unlock", "--ask"]).output();
+            let ok = out.as_ref().is_ok_and(|o| serde_json::from_slice::<Value>(&o.stdout).is_ok_and(|v| safe_ok(&v)));
+            if !ok {
+                return json!({ "ok": false, "error": "cancelled" });
+            }
+            c.at = std::time::Instant::now();
+            json!({ "ok": true, "next": safe_decide(c) })
+        }
+        ("save", Some(capture::Decision::Save)) => {
+            let mut args = json!({ "kind": "login", "title": host, "url": [c.origin], "password_value": c.password });
+            if !c.username.is_empty() {
+                args["username"] = json!(c.username);
+            }
+            let reply = safe_client::call("add", args, safe_client::SLOW);
+            if safe_ok(&reply) {
+                json!({ "ok": true, "message": "Saved to Safe" })
+            } else {
+                json!({ "ok": false, "message": reply.get("message").cloned().unwrap_or(json!("Safe could not save the login.")) })
+            }
+        }
+        ("update", Some(capture::Decision::Update { id, .. })) => {
+            let reply = safe_client::call("edit", json!({ "id": id, "password_value": c.password }), safe_client::SLOW);
+            if safe_ok(&reply) {
+                json!({ "ok": true, "message": "Password updated in Safe" })
+            } else {
+                json!({ "ok": false, "message": reply.get("message").cloned().unwrap_or(json!("Safe could not update the login.")) })
+            }
+        }
+        _ => json!({ "ok": false, "error": "bad-request" }),
+    }
+}
+
 fn tool(env: &str, name: &str) -> String {
     std::env::var(env).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| name.to_string())
 }
@@ -117,6 +220,23 @@ fn handle(op: &str, args: &Value, theme_now: &Mutex<Option<Value>>) -> Result<Va
             }
             Ok(json!({ "ok": true, "origins": safe::origins(&list) }))
         }
+        // Slice 2: a submitted login, decided here; the password never goes back.
+        "safe.capture" => {
+            let origin = s("origin").ok_or("origin missing")?;
+            let password = s("password").unwrap_or("");
+            if password.is_empty() {
+                return Ok(json!({ "mode": "none", "why": "no-password" }));
+            }
+            Ok(safe_decide(capture::Capture {
+                origin: origin.to_string(),
+                kind: capture::Kind::parse(s("kind").unwrap_or("login")),
+                username: s("username").unwrap_or("").to_string(),
+                password: password.to_string(),
+                decision: None,
+                at: std::time::Instant::now(),
+            }))
+        }
+        "safe.settle" => Ok(safe_settle(s("promptId").ok_or("promptId missing")?, s("action").unwrap_or("dismiss"))),
         // `ewe-safe unlock --ask` opens Safe's own prompt and waits for it.
         "safe.unlock" => {
             let out = std::process::Command::new(tool("EWE_SAFE_BIN", "ewe-safe"))
