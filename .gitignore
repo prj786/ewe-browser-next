@@ -1,0 +1,6 @@
+# build state lives in $EWE_BUILD_ROOT (~/.cache/ewe-browser-next), never here
+/rust/target/
+/.build/
+*.log
+tests/sites.local.json
+__pycache__/

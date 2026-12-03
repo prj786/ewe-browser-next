@@ -1,0 +1,18 @@
+# ewe Browser's own Rust: the sidecar (ewe-browser-core) and, later, the CLI.
+# Its own workspace and lockfile, never inside Firefox's (RFC-013 §6.2).
+[workspace]
+resolver = "3"
+members = ["crates/core"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "MPL-2.0"
+repository = "https://github.com/prj786/ewe-browser-next"
+rust-version = "1.90"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

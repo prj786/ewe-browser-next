@@ -1,0 +1,72 @@
+{
+  "_doc": "Gate G1 (RFC-013 §5): must-work sites, public part. 'url' is where a logged-out check starts; the real check is signing in. Personal additions go in tests/sites.local.json (git-ignored).",
+  "google": [
+    {
+      "name": "Gmail",
+      "url": "https://mail.google.com/"
+    },
+    {
+      "name": "Google Docs",
+      "url": "https://docs.google.com/"
+    },
+    {
+      "name": "Google Drive",
+      "url": "https://drive.google.com/"
+    },
+    {
+      "name": "Google Meet",
+      "url": "https://meet.google.com/"
+    },
+    {
+      "name": "YouTube",
+      "url": "https://www.youtube.com/"
+    }
+  ],
+  "streaming": [
+    {
+      "name": "Netflix",
+      "url": "https://www.netflix.com/",
+      "drm": true
+    },
+    {
+      "name": "Spotify",
+      "url": "https://open.spotify.com/",
+      "drm": true
+    },
+    {
+      "name": "Disney+",
+      "url": "https://www.disneyplus.com/",
+      "drm": true
+    },
+    {
+      "name": "YouTube Music",
+      "url": "https://music.youtube.com/"
+    }
+  ],
+  "work": [
+    {
+      "name": "Microsoft Teams",
+      "url": "https://teams.microsoft.com/"
+    },
+    {
+      "name": "Slack",
+      "url": "https://app.slack.com/"
+    },
+    {
+      "name": "Zoom (web client)",
+      "url": "https://app.zoom.us/wc"
+    },
+    {
+      "name": "Discord",
+      "url": "https://discord.com/app"
+    },
+    {
+      "name": "Jira",
+      "url": "https://id.atlassian.com/login"
+    },
+    {
+      "name": "GitHub",
+      "url": "https://github.com/"
+    }
+  ]
+}

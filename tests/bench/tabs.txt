@@ -1,0 +1,32 @@
+# G3 memory test: 30 real pages, logged out, in this order (1 / 10 / 30 are
+# the first 1, 10, 30). Busy everyday sites, a mix of heavy and light.
+https://en.wikipedia.org/wiki/Sheep
+https://www.youtube.com/
+https://github.com/mozilla-firefox/firefox
+https://www.reddit.com/r/archlinux/
+https://stackoverflow.com/questions/tagged/rust
+https://www.bbc.com/news
+https://www.theguardian.com/international
+https://developer.mozilla.org/en-US/docs/Web/JavaScript
+https://news.ycombinator.com/
+https://www.amazon.com/
+https://www.nytimes.com/
+https://www.twitch.tv/
+https://www.imdb.com/
+https://www.booking.com/
+https://www.figma.com/
+https://www.notion.com/
+https://www.apple.com/
+https://www.microsoft.com/en-us
+https://www.cnn.com/
+https://www.espn.com/
+https://www.weather.com/
+https://www.spotify.com/
+https://www.netflix.com/
+https://archlinux.org/
+https://wiki.archlinux.org/title/Firefox
+https://docs.rs/serde/latest/serde/
+https://crates.io/
+https://www.npmjs.com/
+https://www.mozilla.org/
+https://www.wikipedia.org/

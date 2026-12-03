@@ -1,0 +1,12 @@
+# The build environment: Arch's own makedepends + depends for firefox
+# (gitlab.archlinux.org/archlinux/packaging/packages/firefox, 161.0.1-1),
+# plus sccache and time. Nothing is installed on the host.
+FROM docker.io/library/archlinux:base-devel
+RUN pacman -Syu --noconfirm --needed \
+      cbindgen clang diffutils imake jack lld llvm mesa nasm nodejs onnxruntime python rust unzip \
+      wasi-compiler-rt wasi-libc wasi-libc++ wasi-libc++abi xorg-server-xvfb yasm zip \
+      alsa-lib at-spi2-core cairo dbus ffmpeg fontconfig freetype2 gdk-pixbuf2 glib2 gtk3 \
+      hicolor-icon-theme libpulse libx11 libxcb libxcomposite libxdamage libxext libxfixes \
+      libxrandr libxss libxt mime-types nspr nss pango ttf-dejavu \
+      sccache git time \
+ && pacman -Scc --noconfirm

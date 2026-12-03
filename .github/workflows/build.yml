@@ -1,0 +1,61 @@
+# G5 (RFC-013): can a free GitHub runner build ewe Browser? One job, the CI
+# flavour (no PGO, no debug symbols), inside the same Arch image as local
+# builds. Manual for now; Phase 1 adds the package and the release.
+name: build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Room to build (the runner has 14 GB free) and swap for the Rust link
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          sudo docker image prune -af >/dev/null
+          sudo fallocate -l 10G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          df -h / && free -g && nproc
+
+      - uses: actions/checkout@v4
+
+      - name: sccache from earlier runs
+        uses: actions/cache@v4
+        with:
+          path: .build/sccache
+          key: sccache-${{ hashFiles('upstream.toml', 'mozconfig/ci') }}-${{ github.run_id }}
+          restore-keys: sccache-${{ hashFiles('upstream.toml', 'mozconfig/ci') }}-
+
+      - name: Build image (Arch's own firefox build dependencies)
+        run: docker build -t ewe-browser-build containers/build
+
+      # Every step runs as the runner's own uid inside the image (mach writes
+      # into the source tree, and makepkg will refuse root in Phase 1).
+      - name: Fetch, check and prepare Firefox
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
+            -e HOME=/repo/.build/home -e EWE_BUILD_ROOT=/repo/.build -e EWE_IN_CONTAINER=1 \
+            ewe-browser-build bash -c 'mkdir -p "$HOME" && tools/prepare.sh'
+
+      - name: Build
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
+            -e EWE_BUILD_ROOT=/repo/.build -e EWE_IN_CONTAINER=1 ewe-browser-build tools/build.sh ci
+
+      - name: Package (mach package)
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
+            -e EWE_BUILD_ROOT=/repo/.build -e EWE_IN_CONTAINER=1 ewe-browser-build tools/build.sh ci package
+          ls -la .build/obj-ci/dist/*.tar.* || true
+
+      - name: Timings
+        if: always()
+        run: grep -h -E 'Elapsed \(wall|Maximum resident|Exit status' .build/logs/*.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ewe-browser-next-linux-x86_64
+          path: .build/obj-ci/dist/ewe-browser-next-*.tar.*
+          retention-days: 7

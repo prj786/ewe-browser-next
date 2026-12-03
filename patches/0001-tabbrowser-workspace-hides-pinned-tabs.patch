@@ -1,0 +1,23 @@
+From: ewe Browser <noreply@ewe>
+Subject: [PATCH] tabbrowser: let ewe's workspace switch hide pinned tabs
+
+Why: in ewe each workspace has its own pinned tabs (owner, 2026-12-03:
+"Per workspace, like today"). Firefox's hideTab() refuses every pinned
+tab; this lets exactly one caller, the workspace switch (aSource
+"ewe-workspace", ewe/chrome/EweBrowser.sys.mjs), hide them.
+Leans on: Tabbrowser.sys.mjs hideTab()'s guard list.
+Check after a rebase: pinned-tab layout code that assumes pins are visible.
+---
+--- a/browser/components/tabbrowser/Tabbrowser.sys.mjs	2026-12-03 09:04:04.348605374 +0400
++++ b/browser/components/tabbrowser/Tabbrowser.sys.mjs	2026-12-03 09:04:04.364794934 +0400
+@@ -7845,7 +7845,9 @@
+   hideTab(aTab, aSource) {
+     if (
+       aTab.hidden ||
+-      aTab.pinned ||
++      // ewe: workspaces have their own pinned tabs, so the workspace switch
++      // may hide a pinned tab of another workspace. Nothing else may.
++      (aTab.pinned && aSource != "ewe-workspace") ||
+       aTab.selected ||
+       aTab.closing ||
+       // Tabs that are sharing the screen, microphone or camera cannot be hidden.

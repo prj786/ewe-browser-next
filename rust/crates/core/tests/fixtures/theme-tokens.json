@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "scheme": { "name": "Ewe Light", "variant": "light" },
+  "color": { "surface-base": "#fff4f2ee", "text-primary": "#ff151411", "accent": "#ffe5a50a" },
+  "shadow": { "shadow-sm": { "x": 0, "y": 1, "blur": 2, "color": "#33000000" } },
+  "shape": { "rounded": 10, "secondary": 6 },
+  "size": { "font-size-s": 12, "space-s": 8 },
+  "type": { "css": { "sans": "\"Geist\", sans-serif", "mono": "\"Geist Mono\", monospace" }, "weight": { "font-weight-medium": 500 } },
+  "motion": { "speed": 2, "durFast": 150, "durBase": 200, "durSlow": 250, "easing": { "base": "OutCubic", "slow": "InOutCubic" } },
+  "accessibility": { "text_scale": 125, "reduce_motion": false }
+}

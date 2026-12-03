@@ -1,0 +1,7 @@
+# The Firefox release this tree is built on. tools/fetch.sh downloads it and
+# checks both the sha256 and Mozilla's signature before anything unpacks it.
+[firefox]
+version = "161.0.1"
+sha256 = "6b87d451c34a5d9887ba8943fd422b41178c0ec8e7fe5e06e96a9d7689947967"
+# Mozilla Software Releases <release@mozilla.com>, tools/keys/mozilla-release.asc
+gpg_fingerprint = "14F26682D0916CDD81E37B6D61B7B526D98F0353"
