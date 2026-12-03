@@ -7,7 +7,7 @@ fake Safe daemon (never the owner's Safe).
     python3 tests/safe_fill.py <browser binary>
 
 The page script is ewe-browser's preload/safe, ported unchanged; the list is
-EweSafeList; the secret comes through ewe-browser-core. Checks:
+EweSafeList; the secret comes through ewe-web-core. Checks:
   - a click into the password field opens the list with this site's logins
     only (not another site's);
   - ArrowDown + Enter in the field fill the first row's username and password;
@@ -99,7 +99,7 @@ def main():
         {"id": "top-2", "kind": "login", "title": "Second account", "username": "kim", "urls": [origin + "/"]},
         {"id": "other", "kind": "login", "title": "Elsewhere", "username": "x", "urls": ["https://example.com/"]},
     ])
-    prefs = {"ewe.core.path": os.path.join(REPO, "rust/target/release/ewe-browser-core")}
+    prefs = {"ewe.core.path": os.path.join(REPO, "rust/target/release/ewe-web-core")}
     res = {}
     with Browser(binary, headless=True, prefs=prefs, env={"EWE_SAFE_SOCKET": sock}) as b:
         time.sleep(2)

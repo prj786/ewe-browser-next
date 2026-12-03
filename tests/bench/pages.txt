@@ -1,0 +1,17 @@
+# Pages for tests/bench/pageload.py: public, no sign-in, light to heavy.
+# The last three are from the owner's must-work list (tests/sites.json).
+https://en.wikipedia.org/wiki/Sheep
+https://news.ycombinator.com/
+https://github.com/mozilla-firefox/firefox
+https://stackoverflow.com/questions/tagged/rust
+https://www.bbc.com/news
+https://www.theguardian.com/international
+https://edition.cnn.com/
+https://www.nytimes.com/
+https://www.youtube.com/
+https://www.imdb.com/chart/top/
+https://www.booking.com/
+https://www.twitch.tv/
+https://bankofgeorgia.ge/
+https://my.gov.ge/
+https://www.rs.ge/

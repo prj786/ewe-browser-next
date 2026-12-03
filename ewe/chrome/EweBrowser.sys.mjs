@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * ewe Browser's chrome (RFC-013 §6): loaded once per app, it decorates every
+ * ewe Web's chrome (RFC-013 §6): loaded once per app, it decorates every
  * browser window with the ewe look (ewe.css + live tokens), the rail head
  * (back, forward, reload, the address), the bottom bar with workspaces, and
- * keeps the link to ewe-browser-core, the Rust sidecar.
+ * keeps the link to ewe-web-core, the Rust sidecar.
  *
  * Rust owns state and I/O, this file owns pixels. Nothing here edits Firefox
  * files: everything is added at window load.
@@ -19,6 +19,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   EweSidebar: "resource://ewe/EweSidebar.sys.mjs",
+  EwePages: "resource://ewe/EwePages.sys.mjs",
+  EwePeek: "resource://ewe/EwePeek.sys.mjs",
+  EweHome: "resource://ewe/EweHome.sys.mjs",
+  EweDownloads: "resource://ewe/EweDownloads.sys.mjs",
 });
 
 const SHEET = "resource://ewe/ewe.css";
@@ -60,6 +64,9 @@ const ICON = {
 const core = {
   proc: null,
   theme: null,
+  // who is signed in to ewe: { name, email, server }, or null (ewe Sync's own
+  // file, read and watched by the sidecar)
+  account: null,
   nextId: 1,
   pending: new Map(),
   restarts: 0,
@@ -70,7 +77,7 @@ const core = {
       return pref;
     }
     const file = Services.dirsvc.get("GreD", Ci.nsIFile);
-    file.append("ewe-browser-core");
+    file.append("ewe-web-core");
     return file.path;
   },
 
@@ -83,7 +90,7 @@ const core = {
         stderr: "stdout",
       });
     } catch (e) {
-      console.error("ewe: ewe-browser-core did not start", e);
+      console.error("ewe: ewe-web-core did not start", e);
       return;
     }
     this.proc = proc;
@@ -110,7 +117,7 @@ const core = {
     }
     this.proc = null;
     for (const { reject } of this.pending.values()) {
-      reject(new Error("ewe-browser-core stopped"));
+      reject(new Error("ewe-web-core stopped"));
     }
     this.pending.clear();
     // §6.9: the browser keeps browsing; the core comes back with back-off
@@ -121,7 +128,7 @@ const core = {
 
   request(op, args = {}) {
     if (!this.proc) {
-      return Promise.reject(new Error("ewe-browser-core is not running"));
+      return Promise.reject(new Error("ewe-web-core is not running"));
     }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -135,6 +142,16 @@ const core = {
       this.theme = msg.theme;
       for (const win of Services.wm.getEnumerator("navigator:browser")) {
         applyTheme(win);
+      }
+      return;
+    }
+    if (msg.event === "account") {
+      this.account = msg.account ?? null;
+      lazy.EwePages.setAccount(this.account, () => manageAccount());
+      for (const win of Services.wm.getEnumerator("navigator:browser")) {
+        if (win.eweDecorated) {
+          lazy.EweSidebar.renderAccount(win, API);
+        }
       }
       return;
     }
@@ -164,6 +181,7 @@ function applyTheme(win) {
   if (!t) {
     appliedKeys.set(win, []);
     root.removeAttribute("ewe-variant");
+    lazy.EwePages.refresh(win, null);
     return;
   }
   // `base` (shape, size, fonts, motion) always; `vars` (colours) while the
@@ -175,6 +193,8 @@ function applyTheme(win) {
   root.style.colorScheme = t.variant;
   root.setAttribute("ewe-variant", t.variant);
   appliedKeys.set(win, [...Object.keys(all), "color-scheme"]);
+  // Firefox's own pages (Settings, Add-ons, …) and websites' light or dark
+  lazy.EwePages.refresh(win, t.variant);
 }
 
 /* ---------------------------------------------------------------- DOM */
@@ -312,9 +332,25 @@ function wireWorkspaces(win) {
   activateWs(win, wsState(win).active);
 }
 
-/** Ctrl B / the toggle: docked ↔ compact (the card slides over the sidebar). */
+/** The ewe account is managed in ewe Sync: open it there. */
+function manageAccount() {
+  core.request("account.manage").catch(e => console.error("ewe: ewe Sync did not open", e));
+}
+
+/** Ctrl B / the toggle: docked ↔ compact (the card slides over the sidebar).
+ * In fullscreen there is one layout, the page on the whole screen: there the
+ * key brings the sidebar over the page, and takes it away again. */
 function toggleCompact(win) {
   const root = win.document.documentElement;
+  if (root.hasAttribute("inFullscreen")) {
+    if (root.hasAttribute("ewe-reveal")) {
+      root.removeAttribute("ewe-reveal");
+    } else {
+      // "pinned": it stays until the key, Esc or a press on the page
+      root.setAttribute("ewe-reveal", "pinned");
+    }
+    return;
+  }
   // how the sidebar comes back in compact: "slide" (the card slides aside,
   // the default) or "resize" (the card narrows)
   const mode = Services.prefs.getStringPref("ewe.sidebar.compactReveal", "slide");
@@ -323,17 +359,41 @@ function toggleCompact(win) {
   root.removeAttribute("ewe-reveal");
 }
 
-/** Ctrl Shift S: split view with the next tab (Firefox's own split view). */
-function splitNext(win) {
+/** Ctrl Shift S: side by side (Firefox's own split view). A peek goes beside
+ * the page it came from; a tab that is in a pair leaves it; any other tab
+ * gets Firefox's tab picker as its second pane (pick an open tab there, or
+ * type an address). Pinned sites stay whole: Firefox does not split them. */
+function splitView(win) {
   const g = win.gBrowser;
   const tab = g.selectedTab;
-  if (tab.splitview || tab.pinned) {
-    return;
+  if (lazy.EwePeek.current(win)) {
+    lazy.EwePeek.split(win);
+  } else if (tab.splitview) {
+    tab.splitview.unsplitTabs("keyboard_shortcut");
+  } else if (!tab.pinned) {
+    win.BrowserCommands.addTabSplitView();
   }
-  const visible = g.visibleTabs.filter(t => !t.pinned);
-  const next = visible[visible.indexOf(tab) + 1] ?? visible[visible.indexOf(tab) - 1];
-  if (next && !next.splitview) {
-    g.addTabSplitView([tab, next], { insertBefore: tab, trigger: "ewe_shortcut" });
+}
+
+/** The command bar's Shift Enter: what is picked opens beside the page in
+ * view. `open` opens it the usual way (a new tab); when that tab appears it
+ * is paired with the one that was in view. */
+function openBeside(win, open) {
+  const g = win.gBrowser;
+  const page = g.selectedTab;
+  const pair = e => {
+    const tab = e.target;
+    if (page.isConnected && !page.pinned && !page.splitview && !lazy.EwePeek.isPeek(page)) {
+      g.addTabSplitView([page, tab], { insertBefore: page });
+      g.selectedTab = tab;
+    }
+  };
+  g.tabContainer.addEventListener("TabOpen", pair, { once: true });
+  try {
+    open();
+  } finally {
+    // nothing opened (a blank tab took the page): no pair is waiting
+    lazy.setTimeout(() => g.tabContainer.removeEventListener("TabOpen", pair), 0);
   }
 }
 
@@ -345,7 +405,10 @@ const API = {
   colour: ws => WS_COLORS[ws.color] ?? WS_COLORS.ewellow,
   newWorkspace: win => newWs(win),
   toggleCompact: win => toggleCompact(win),
-  splitNext: win => splitNext(win),
+  splitView: win => splitView(win),
+  openBeside: (win, open) => openBeside(win, open),
+  account: () => core.account,
+  manageAccount: () => manageAccount(),
 };
 
 /* ---------------------------------------------------------------- launcher */
@@ -353,9 +416,11 @@ const API = {
 // Firefox's sidebar launcher draws its tool buttons (bookmarks, history, AI
 // chat, …) inside its shadow root, out of reach of ewe.css. ewe's tools live
 // in the bottom bar, so the launcher gets one adopted sheet that hides them.
+// The wrapper takes the sidebar's whole width (Firefox sizes it from its own
+// pinned-tab maths, which left 7 px on one side and 8 on the other).
 const LAUNCHER_CSS = `
   .buttons-wrapper, #sidebar-tools-and-extensions-splitter { display: none !important; }
-  .wrapper { background: transparent !important; }
+  .wrapper { background: transparent !important; width: 100% !important; }
 `;
 
 function styleLauncher(win) {
@@ -415,6 +480,16 @@ function decorate(win) {
   } catch (e) {
     console.error("ewe: sidebar", e);
   }
+  try {
+    lazy.EwePeek.decorate(win);
+  } catch (e) {
+    console.error("ewe: peek", e);
+  }
+  try {
+    lazy.EweDownloads.decorate(win);
+  } catch (e) {
+    console.error("ewe: downloads", e);
+  }
 }
 
 export const EweBrowser = {
@@ -456,14 +531,33 @@ export const EweBrowser = {
         defaults.setBoolPref(pref, false);
       }
     }
+    // … and so the command bar does not offer "Manage passwords" (its
+    // about:logins page is that manager)
+    try {
+      const dir = "moz-src:///browser/components/urlbar/";
+      const { QuickActionsLoaderDefault } = ChromeUtils.importESModule(dir + "QuickActionsLoaderDefault.sys.mjs");
+      const { ActionsProviderQuickActions } = ChromeUtils.importESModule(dir + "ActionsProviderQuickActions.sys.mjs");
+      QuickActionsLoaderDefault.ensureLoaded()
+        .then(() => ActionsProviderQuickActions.removeAction("logins"))
+        .catch(e => console.error("ewe: quick actions", e));
+    } catch (e) {
+      console.error("ewe: quick actions", e);
+    }
     ChromeUtils.registerWindowActor("EweSafe", {
       parent: { esModuleURI: "resource://ewe/actors/EweSafeParent.sys.mjs" },
       child: {
-        // the page script (ported from ewe-browser) starts as the document does
         esModuleURI: "resource://ewe/actors/EweSafeChild.sys.mjs",
-        // the event Firefox's own actors use for "document is starting"
-        // (an actor's `observers` only take topics whose subject is a window)
-        events: { DOMDocElementInserted: { capture: true }, DOMContentLoaded: {} },
+        // The page script (ported from ewe-browser) starts in a frame when a
+        // person first presses, types or focuses something there: all it does
+        // is listen to those. Until then a frame has no actor and no script,
+        // so the many frames nobody touches (ads, embeds) cost a page load
+        // nothing. The listeners here sit before the window on an event's
+        // way down, so the script's own, added now, still get this event.
+        events: {
+          pointerdown: { capture: true },
+          keydown: { capture: true },
+          focusin: { capture: true },
+        },
       },
       allFrames: true,
       matches: ["http://*/*", "https://*/*"],
@@ -473,6 +567,20 @@ export const EweBrowser = {
       // from the window global and ignores what the page sends.
       safeForUntrustedWebProcess: true,
     });
+    // Alt-click a link: a peek (the popup view)
+    try {
+      lazy.EwePeek.init();
+    } catch (e) {
+      console.error("ewe: peek", e);
+    }
+    // about:home and about:newtab: ewe's page (a field, the sites you visit)
+    lazy.EweHome.init();
+    // downloads: ewe's panel, and the record the dock reads
+    try {
+      lazy.EweDownloads.init();
+    } catch (e) {
+      console.error("ewe: downloads", e);
+    }
     Services.obs.addObserver(win => decorate(win), "browser-delayed-startup-finished");
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
       if (win.gBrowserInit?.delayedStartupFinished) {

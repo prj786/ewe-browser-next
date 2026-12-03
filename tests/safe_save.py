@@ -101,7 +101,7 @@ def main():
     port = page_server()
     origin = f"http://127.0.0.1:{port}"
     fake_safe(sock, [{"id": "top-1", "kind": "login", "title": "Sign-in test", "username": "sam", "urls": [origin + "/"]}])
-    prefs = {"ewe.core.path": os.path.join(REPO, "rust/target/release/ewe-browser-core")}
+    prefs = {"ewe.core.path": os.path.join(REPO, "rust/target/release/ewe-web-core")}
     res = {}
     with Browser(binary, headless=True, prefs=prefs, env={"EWE_SAFE_SOCKET": sock}) as b:
         time.sleep(2)

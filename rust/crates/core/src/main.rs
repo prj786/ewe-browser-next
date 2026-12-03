@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! ewe-browser-core — ewe Browser's sidecar (RFC-013 §6.2).
+//! ewe-web-core — ewe Web's sidecar (RFC-013 §6.2).
 //!
 //! The browser starts it as a child and talks to it in JSON lines:
 //! requests `{"id": n, "op": "...", "args": {...}}` on stdin, replies
@@ -11,6 +11,7 @@
 //! It exits when stdin closes (the browser is gone). Nothing else listens:
 //! the pipe is private to the two processes.
 
+mod account;
 mod capture;
 mod safe;
 mod theme;
@@ -245,6 +246,19 @@ fn handle(op: &str, args: &Value, theme_now: &Mutex<Option<Value>>) -> Result<Va
                 .map_err(|e| format!("ewe-safe: {e}"))?;
             Ok(serde_json::from_slice(&out.stdout).unwrap_or_else(|_| json!({ "ok": false, "error": "internal" })))
         }
+        // The ewe account: who is signed in (ewe Sync's own file), and ewe
+        // Sync itself to manage it. The browser has no account of its own.
+        "account.get" => Ok(account::read().unwrap_or(Value::Null)),
+        "account.manage" => {
+            std::process::Command::new(tool("EWE_SYNC_APP", "ewe-sync"))
+                .args(["--pane", "overview"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .map_err(|e| format!("ewe-sync: {e}"))?;
+            Ok(json!({ "ok": true }))
+        }
         "safe.open_app" => {
             std::process::Command::new(tool("EWE_SAFE_APP", "ewe-safe-app"))
                 .stdin(std::process::Stdio::null())
@@ -258,41 +272,63 @@ fn handle(op: &str, args: &Value, theme_now: &Mutex<Option<Value>>) -> Result<Va
     }
 }
 
-/// Watch the token file's folder (ewe-conf replaces the file by rename) and
-/// send a `theme` event when the parsed theme changes.
-fn watch_theme(out: Out, theme_now: Arc<Mutex<Option<Value>>>) {
+/// Watch one file through its folder (ewe's writers replace a file by
+/// rename) and call `on_change` once a burst of events has settled.
+fn watch_file(path: std::path::PathBuf, what: &'static str, on_change: impl Fn() + Send + 'static) {
     use notify::{RecursiveMode, Watcher};
-    let path = theme::tokens_path();
-    let Some(dir) = path.parent().map(|p| p.to_path_buf()) else { return };
+    let (Some(dir), Some(name)) = (path.parent().map(|p| p.to_path_buf()), path.file_name().map(|n| n.to_os_string())) else {
+        return;
+    };
     std::thread::spawn(move || {
         let (tx, rx) = mpsc::channel();
         let mut watcher = match notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
             if let Ok(ev) = ev {
-                if ev.paths.iter().any(|p| p.file_name() == Some(std::ffi::OsStr::new("theme-tokens.json"))) {
+                if ev.paths.iter().any(|p| p.file_name() == Some(name.as_os_str())) {
                     let _ = tx.send(());
                 }
             }
         }) {
             Ok(w) => w,
             Err(e) => {
-                eprintln!("ewe-browser-core: no theme watcher: {e}");
+                eprintln!("ewe-web-core: no {what} watcher: {e}");
                 return;
             }
         };
         if let Err(e) = watcher.watch(&dir, RecursiveMode::NonRecursive) {
-            eprintln!("ewe-browser-core: cannot watch {}: {e}", dir.display());
+            eprintln!("ewe-web-core: cannot watch {}: {e}", dir.display());
             return;
         }
         while rx.recv().is_ok() {
             // one rewrite is several events: settle for 200 ms, as the TS did
             while rx.recv_timeout(Duration::from_millis(200)).is_ok() {}
-            let next = theme::read();
-            let mut now = theme_now.lock().unwrap();
-            if *now != next {
-                *now = next.clone();
-                drop(now);
-                emit(&out, &json!({ "event": "theme", "theme": next }));
-            }
+            on_change();
+        }
+    });
+}
+
+/// Send a `theme` event when the parsed theme changes.
+fn watch_theme(out: Out, theme_now: Arc<Mutex<Option<Value>>>) {
+    watch_file(theme::tokens_path(), "theme", move || {
+        let next = theme::read();
+        let mut now = theme_now.lock().unwrap();
+        if *now != next {
+            *now = next.clone();
+            drop(now);
+            emit(&out, &json!({ "event": "theme", "theme": next }));
+        }
+    });
+}
+
+/// Send an `account` event when someone signs in or out in ewe Sync.
+fn watch_account(out: Out, first: Option<Value>) {
+    let last = Mutex::new(first);
+    watch_file(account::path(), "account", move || {
+        let next = account::read();
+        let mut now = last.lock().unwrap();
+        if *now != next {
+            *now = next.clone();
+            drop(now);
+            emit(&out, &json!({ "event": "account", "account": next }));
         }
     });
 }
@@ -302,6 +338,9 @@ fn main() {
     let theme_now = Arc::new(Mutex::new(theme::read()));
     emit(&out, &json!({ "event": "theme", "theme": *theme_now.lock().unwrap() }));
     watch_theme(out.clone(), theme_now.clone());
+    let who = account::read();
+    emit(&out, &json!({ "event": "account", "account": who }));
+    watch_account(out.clone(), who);
 
     let mut running: Vec<std::thread::JoinHandle<()>> = Vec::new();
     for line in std::io::stdin().lock().lines() {

@@ -7,7 +7,7 @@
  * script's protocol (ewe-browser's SafePageRequest, unchanged) and hands the
  * inline list to the window's EweSafeList. The origin is always the frame's
  * own document principal, read here: whatever the page says is ignored.
- * Safe itself is reached only through ewe-browser-core.
+ * Safe itself is reached only through ewe-web-core.
  */
 
 const lazy = {};

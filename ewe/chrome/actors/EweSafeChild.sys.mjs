@@ -3,11 +3,15 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Safe, page side (RFC-013 §6.7). Runs in the content process for every
- * http(s) frame and starts the Safe page script — ewe-browser's
- * preload/safe, ported unchanged (ewe/page, bundled to page/safe-page.js) —
- * in a sandbox that sees the page through Xrays, the way Firefox runs
- * extension content scripts (and the way Electron's isolated world did).
+ * Safe, page side (RFC-013 §6.7). Runs in the content process for an
+ * http(s) frame once a person presses, types or focuses something in it
+ * (the actor's events, EweBrowser.sys.mjs), and starts the Safe page script
+ * — ewe-browser's preload/safe, ported unchanged (ewe/page, bundled to
+ * page/safe-page.js) — in a sandbox that sees the page through Xrays, the
+ * way Firefox runs extension content scripts (and the way Electron's
+ * isolated world did). The script only listens for those same events, so
+ * starting on the first one loses nothing, and frames nobody touches never
+ * pay for it.
  *
  * The page script speaks the same protocol as in Electron: `__eweIpc.invoke`
  * becomes a query to EweSafeParent, and the parent's messages come back as
@@ -21,9 +25,12 @@ export class EweSafeChild extends JSWindowActorChild {
   #sandbox = null;
   #listeners = new Map();
 
-  handleEvent() {
-    // DOMDocElementInserted, or DOMContentLoaded if that one came too late
-    this.#inject();
+  handleEvent(event) {
+    // the first trusted press, key or focus in this frame; later ones find
+    // the script there
+    if (event.isTrusted) {
+      this.#inject();
+    }
   }
 
   #inject() {

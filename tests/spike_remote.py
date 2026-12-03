@@ -138,7 +138,7 @@ def main():
     prefs = {
         "network.dns.native-is-localhost": True,
         "browser.contentblocking.category": "standard",
-        "ewe.core.path": os.path.join(repo, "rust/target/release/ewe-browser-core"),
+        "ewe.core.path": os.path.join(repo, "rust/target/release/ewe-web-core"),
     }
     res = {"ports": {"socks": socks_port, "origin": origin_port, "trap": trap_port}}
     remote_url = f"http://site.remote.test:{trap_port}/page"

@@ -6,7 +6,7 @@
  * "Save this login to Safe?" (RFC-013 §6.7; ewe-browser's SafePromptCard):
  * one small panel per window, at the top right of the tab that captured the
  * login, shown only while that tab is selected. It holds a prompt id, the
- * host and the username — the password stays in ewe-browser-core until the
+ * host and the username — the password stays in ewe-web-core until the
  * user answers. Save / Update / Unlock and save / Not now / Never for this
  * site; a click counts only after 500 ms and a pointer move (clickjacking).
  */

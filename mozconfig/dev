@@ -14,16 +14,20 @@ ac_add_options --disable-bootstrap
 ac_add_options --with-wasi-sysroot=/usr/share/wasi-sysroot
 ac_add_options --with-ccache=sccache
 
-# ewe Browser. Until the cut-over it installs beside the Electron build, so
-# every name that could collide says ewe-browser-next: the binary, the
-# Wayland app id (remoting name) and the profile folder. MOZ_APP_PROFILE can
-# only be set by browser/moz.configure (a patch, Phase 1); until then the
-# profile is <vendor>/<basename>: ~/.mozilla/ewe-browser-next where ~/.mozilla
-# exists, else ~/.config/mozilla/ewe-browser-next.
+# ewe Web (owner, 2026-12-03: "call it ewe web instead of browser"). It
+# installs beside the Electron ewe Browser, so every name is its own: the
+# binary, the Wayland app id (remoting name) and the profile folder.
+# MOZ_APP_PROFILE can only be set by browser/moz.configure (a patch); until
+# then the profile is <vendor>/<basename>: ~/.mozilla/ewe-web where ~/.mozilla
+# exists, else ~/.config/mozilla/ewe-web.
 ac_add_options --with-branding=browser/branding/ewe
-ac_add_options --with-app-name=ewe-browser-next
-ac_add_options --with-app-basename=ewe-browser-next
-export MOZ_APP_REMOTINGNAME=ewe-browser-next
+ac_add_options --with-app-name=ewe-web
+ac_add_options --with-app-basename=ewe-web
+export MOZ_APP_REMOTINGNAME=ewe-web
+# To the web it is Firefox ("Firefox/161.0" in the user agent, not
+# "ewe-web/161.0.1"): patches/0001-firefox-in-ua.patch. The setting,
+# MOZ_APP_UA_NAME, cannot be given here: Firefox takes it from a project's
+# moz.configure only.
 ac_add_options --enable-update-channel=release
 ac_add_options --with-distribution-id=org.ewe
 # our own built-in add-ons load unsigned; add-ons from AMO stay signed
