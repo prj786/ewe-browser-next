@@ -11,12 +11,13 @@
 # 4. the AppImage: AppImage's own type2 runtime (pinned below, its sha256
 #    checked) + the AppDir as a zstd squashfs. eep unpacks it once with
 #    --appimage-extract and runs it from the tree; nothing needs FUSE.
-# 5. the card, "ewe Web.eep" (eep's docs/CARD.md, source = "appimage"): the
+# 5. the card, ewe-web.eep (eep's docs/CARD.md, source = "appimage"; the
+#    file's name is free, the card's `name` is what eep shows): the
 #    release's address, the GitHub repository eep asks for updates, the
-#    file's sha256 and size, the icon. Drop it into ~/Applications, or
+#    file's sha256 and size, the icon. Drop it into /Applications, or
 #    `eep add` it, and eep installs ewe Web.
 #
-# Out: $ROOT/package/ewe-web-<version>-x86_64.AppImage, "ewe Web.eep",
+# Out: $ROOT/package/ewe-web-<version>-x86_64.AppImage, ewe-web.eep,
 # SHA256SUMS. VERSION is ewe Web's own (X.Y.Z-beta); the Gecko version is
 # upstream.toml's.
 set -euo pipefail
@@ -92,7 +93,9 @@ rm -f "$work/squash.img"
 sha=$(sha256sum "$out/$FILE" | cut -d' ' -f1)
 size=$(stat -c %s "$out/$FILE")
 icon=$(base64 -w0 "$REPO/ewe/branding/content/about-logo.svg")
-cat > "$out/$NAME.eep" <<EOF
+CARD=$APP.eep
+rm -f "$out/$NAME.eep"
+cat > "$out/$CARD" <<EOF
 eep = 0
 id = "$APP"
 name = "$NAME"
@@ -106,5 +109,5 @@ size = $size
 icon_type = "image/svg+xml"
 icon_data = "$icon"
 EOF
-(cd "$out" && sha256sum "$FILE" "$NAME.eep" > SHA256SUMS)
-log "ewe Web $EWE_VERSION (Gecko $VERSION): $out/$FILE ($((size / 1048576)) MB), $out/$NAME.eep"
+(cd "$out" && sha256sum "$FILE" "$CARD" > SHA256SUMS)
+log "ewe Web $EWE_VERSION (Gecko $VERSION): $out/$FILE ($((size / 1048576)) MB), $out/$CARD"

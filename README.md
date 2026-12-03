@@ -13,13 +13,14 @@ what has been built since.
 
 ## Install
 
-ewe Web is an eep app: one card, `ewe Web.eep`, attached to every
+ewe Web is an eep app: one card, `ewe-web.eep`, attached to every
 [release](https://github.com/prj786/ewe-web/releases). Put it in
-`~/Applications` (or open it in ewe Files and press Install, or
-`eep add "ewe Web.eep"`): eep downloads the AppImage the card names, checks
+`/Applications` (or open it in ewe Files and press Install, or
+`eep add ewe-web.eep`): eep downloads the AppImage the card names, checks
 its sha256, unpacks it once and adds ewe Web to the launcher. Updates come
-from this repository's newest release (`eep updates`, `eep update`); moving
-the card to the Trash removes it.
+from this repository's newest release (`eep updates`, `eep update`);
+`eep remove ewe-web` takes it out. (eep 0.5 and later: the app is a folder
+in `/Applications`, and both steps ask for an administrator's password.)
 
 It needs what any Arch Firefox needs (nss, nspr, gtk3, ffmpeg for video:
 all on an ewe system). Its profile is its own (`~/.mozilla/ewe-web`), so it
@@ -71,7 +72,7 @@ podman build -t localhost/ewe-browser-build containers/build
 tools/prepare.sh                 # download, check sha256 + Mozilla's signature, unpack, apply
 tools/build.sh dev               # ./mach build in the container (about 50 min on 8 cores; minutes with sccache)
 (cd rust && cargo test && cargo build --release)
-tools/package.sh                 # the AppImage + "ewe Web.eep" in ~/.cache/ewe-browser-next/package
+tools/package.sh                 # the AppImage + ewe-web.eep in ~/.cache/ewe-browser-next/package
 tools/release.sh                 # the fast build: PGO + LTO, as Arch and Zen build (two builds, about 2 h)
 tools/try.sh                     # open the dev build on this desktop, its own profile
 ```
