@@ -2,74 +2,138 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* ewe Browser's look on Firefox's window (RFC-013 §6.5).
+/* ewe Web's look on Firefox's window (RFC-013 §6.5).
  *
- * 1. ewe tokens → Firefox's own tokens, so menus, panels and widgets follow
- *    ewe without per-widget rules.
- * 2. Rules only for what is ours: the rail, the page card, the bottom bar,
- *    and the URL bar shown as a palette.
+ * The owner's "Sidebar Browser" layout (2026-12-03), drawn the ewe way
+ * (owner, third round: "natural, minimalistic; follow ewe design and
+ * theming; a little bold text and barely noticeable shadows"). It is the
+ * design system's App shell: the window is surface-base, the sidebar sits on
+ * it, the page is a raised pane.
  *
- * Every upstream id/class used here is listed in tests/selectors.txt (the
- * selector canary). Sizes and colours are ewe tokens, never literals. */
+ * Two materials on the frame, nothing else:
+ *   quiet  — a see-through fill (the address, the site tiles, hover)
+ *   raised — a solid surface, a hairline and a short shadow (the selected
+ *            tab and tile, the page, everything that floats)
+ * The workspace's colour shows as ewe's own slight glow (the gradient-glow
+ * recipe, 8 % → 0), the dot by its name and its mark in the bottom row.
+ *
+ * Everything moves the way ewe Settings does: --dur-fast for a change of
+ * colour, --dur-base with --ease-out for anything that comes or goes.
+ *
+ * 1. ewe tokens → Firefox's own tokens, so menus, panels and widgets follow.
+ * 2. The window: frame, page, sidebar, command bar, compact mode, menus.
+ *
+ * Upstream ids and classes are Firefox 161's: check them on every rebase
+ * (tests/redesign.py fails when one is gone). Sizes and colours are ewe
+ * tokens, never literals. */
 
 @import url("resource://ewe/tokens.css");
 
-:root {
-  --ewe-rail-width: 264px;
-  --ewe-bar-height: 32px;
-  --ewe-gap: var(--window-gap, 8px);
-  --ewe-ws-color: var(--ewellow);
+/* the workspace colour is a real colour, so a switch fades it */
+@property --ewe-ws-color {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
 
-  /* 1. Firefox's tokens, filled from ewe's */
-  --toolbox-bgcolor: var(--surface-base);
-  --toolbox-bgcolor-inactive: var(--surface-base);
-  --toolbox-textcolor: var(--text-primary);
-  --toolbar-bgcolor: var(--surface-base);
-  --toolbar-color: var(--text-primary);
+:root {
+  --ewe-rail-width: 264px; /* the spec's sidebar width (local token) */
+  --ewe-gap: var(--window-gap, 8px);
+  --ewe-ws-color: var(--accent);
+
+  /* the frame: surface-base under ewe's slight glow, in the workspace's colour */
+  --ewe-glow: color-mix(in srgb, var(--ewe-ws-color) 8%, transparent);
+  --ewe-frame: radial-gradient(circle at 0 0, var(--ewe-glow) 0%, transparent 60%), var(--surface-base);
+
+  /* quiet: see-through, so it sits on the glow as well as on the base */
+  --ewe-quiet: var(--glass-hover);
+  --ewe-quiet-strong: var(--glass-pressed);
+  /* raised: solid, a hairline, a short shadow */
+  --ewe-raised: var(--surface-selected);
+  --ewe-hairline: 0 0 0 var(--border-width-1) var(--glass-border);
+  --ewe-raised-edge: var(--ewe-hairline), var(--shadow-sm);
+  --ewe-float-edge: var(--ewe-hairline), var(--shadow-float);
+  /* 6 px: the workspace marks in the bottom row */
+  --ewe-mark: calc(var(--space-xs) + var(--space-xxs));
+  /* the command bar (ewe's launcher): the panel's padding around its field,
+     how far a row's box is from the inside of the panel's edge, the height of
+     a Kbd and of the footer that holds them */
+  --ewe-cmd-pad: var(--space-s);
+  --ewe-cmd-bleed: calc(var(--ewe-cmd-pad) - var(--border-width-1));
+  --ewe-cmd-radius: calc(var(--rounded) + var(--slight));
+  --ewe-kbd: calc(var(--line-height-s) + var(--border-width-1) + var(--border-width-2));
+  --ewe-cmd-foot: calc(var(--ewe-kbd) + 2 * var(--space-s) + var(--border-width-1));
+
+  /* 1. Firefox's tokens (161's names), filled from ewe's: its own widgets —
+        menus, panels, prompts, the find bar — follow without more rules */
+  --toolbox-background-color: var(--surface-base);
+  --toolbox-background-color-inactive: var(--surface-base);
+  --toolbox-text-color: var(--text-primary);
+  --toolbox-text-color-inactive: var(--text-primary);
+  --toolbar-background-color: var(--surface-raised);
+  --toolbar-text-color: var(--text-primary);
   --toolbar-field-background-color: var(--surface-sunken);
-  --toolbar-field-color: var(--text-primary);
-  --toolbar-field-focus-background-color: var(--surface-overlay);
-  --toolbar-field-focus-color: var(--text-primary);
-  --toolbar-field-border-color: var(--border-subtle);
-  --toolbar-field-focus-border-color: var(--focus-ring);
-  --tab-selected-bgcolor: var(--surface-raised);
-  --tab-selected-textcolor: var(--text-primary);
-  --tab-hover-background-color: var(--surface-hover);
+  --toolbar-field-background-color-focus: var(--surface-sunken);
+  --toolbar-field-text-color: var(--text-primary);
+  --toolbar-field-text-color-focus: var(--text-primary);
+  --toolbar-field-border-color: var(--border-strong);
+  --toolbar-field-border-color-focus: var(--focus-ring);
+  --toolbarbutton-background-color-hover: var(--surface-hover);
+  --toolbarbutton-background-color-active: var(--surface-pressed);
+  --toolbarbutton-icon-fill: var(--text-secondary);
+  --toolbarbutton-border-radius: var(--primary);
+  --chrome-content-separator-color: var(--border-subtle);
+  --tab-background-color-hover: var(--glass-hover);
+  --tab-background-color-selected: var(--surface-selected);
+  --tab-border-radius: var(--primary);
   --tabpanel-background-color: var(--surface-raised);
-  --sidebar-background-color: var(--surface-base);
+  --sidebar-background-color: transparent;
   --sidebar-text-color: var(--text-primary);
-  --arrowpanel-background: var(--surface-overlay);
-  --arrowpanel-color: var(--text-primary);
-  --arrowpanel-border-color: var(--border-subtle);
-  --panel-background: var(--surface-overlay);
-  --panel-color: var(--text-primary);
+  --sidebar-border-color: var(--border-subtle);
+  --panel-background-color: var(--surface-overlay);
+  --panel-text-color: var(--text-primary);
   --panel-border-color: var(--border-subtle);
-  --urlbarView-highlight-background: var(--surface-selected);
-  --urlbarView-highlight-color: var(--text-primary);
+  --panel-border-radius: var(--rounded);
+  --panel-separator-color: var(--border-subtle);
+  --panel-menuitem-border-radius: var(--secondary);
+  --popup-background-color: var(--surface-overlay);
+  --popup-border-color: var(--border-subtle);
+  --popup-border-radius: var(--rounded);
   --focus-outline-color: var(--focus-ring);
   --color-accent-primary: var(--accent);
   --color-accent-primary-hover: var(--accent-hover);
   --color-accent-primary-active: var(--accent-pressed);
   --button-text-color-primary: var(--on-accent);
+  --button-background-color-ghost-hover: var(--surface-hover);
+  --button-background-color-ghost-active: var(--surface-pressed);
+  --button-border-radius: var(--primary);
   --background-color-canvas: var(--surface-base);
   --background-color-box: var(--surface-raised);
+  --background-color-list-item-hover: var(--surface-hover);
   --text-color: var(--text-primary);
   --text-color-deemphasized: var(--text-muted);
+  --text-color-disabled: var(--text-disabled);
+  --link-color: var(--accent-text);
+  --link-color-hover: var(--accent-text);
   --border-color: var(--border-subtle);
+  --border-color-deemphasized: var(--border-subtle);
   --border-color-interactive: var(--border-strong);
+  --border-radius-xsmall: var(--slight);
   --border-radius-small: var(--secondary);
-  --border-radius-medium: var(--rounded);
-  --toolbarbutton-border-radius: var(--secondary);
-  --tab-border-radius: var(--secondary);
+  --border-radius-medium: var(--primary);
+  --border-radius-large: var(--rounded);
+  --border-radius-xlarge: calc(var(--rounded) + var(--slight));
 
-  background-color: var(--surface-base);
+  background: var(--ewe-frame);
   color: var(--text-primary);
+  transition: --ewe-ws-color var(--dur-base) var(--ease-out);
+  /* ewe's body text for everything in the window, Firefox's widgets too */
   font-family: var(--font-sans, "Geist", "Noto Sans Georgian", sans-serif);
+  font-size: var(--font-size-md);
 }
 
-/* 2a. No top toolbar: the window is the rail, the page and the bar. The
- *     toolbox stays in the document (Firefox's code expects it) but takes
- *     no room; only the URL bar comes out, as the palette (2d). */
+/* 2a. No toolbar: the toolbox stays in the document (Firefox expects it) but
+ *     takes no room; only the URL bar comes out, as the command bar (2h). */
 #navigator-toolbox {
   height: 0 !important;
   min-height: 0 !important;
@@ -82,194 +146,307 @@
   min-height: 0 !important;
   height: 0 !important;
 }
-
-#browser {
-  background-color: var(--surface-base);
-}
-
-/* 2b. The rail: Firefox's own vertical tabs, ewe's width and rows */
-sidebar-main {
-  width: var(--ewe-rail-width) !important;
-  background-color: var(--surface-base) !important;
-}
-#sidebar-launcher-splitter {
-  display: none;
-}
-#ewe-rail-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-s);
-  padding: var(--ewe-gap) var(--space-s) var(--space-s);
-}
-#ewe-rail-nav {
-  display: flex;
-  gap: var(--space-xxs);
-}
-.ewe-iconbtn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-md);
-  height: var(--control-md);
-  border: 0;
-  border-radius: var(--secondary);
-  background: transparent;
-  color: var(--text-secondary);
-  -moz-context-properties: fill;
-  fill: currentColor;
-}
-.ewe-iconbtn:hover:not([disabled]) {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-.ewe-iconbtn[disabled] {
-  color: var(--text-disabled);
-}
-.ewe-iconbtn > img {
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-#ewe-address {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-s);
-  height: var(--control-xl);
-  padding: 0 var(--space-s);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--rounded);
-  background: var(--surface-sunken);
-  color: var(--text-primary);
-  font-size: var(--font-size-md);
-  text-align: start;
-  overflow: hidden;
-  white-space: nowrap;
-}
-#ewe-address:hover {
-  border-color: var(--border-strong);
-}
-#ewe-address > img {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  -moz-context-properties: fill;
-  fill: var(--text-muted);
-  flex: none;
-}
-#ewe-address .host {
-  color: var(--text-primary);
-}
-#ewe-address .path {
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab {
-  padding-inline: var(--space-s);
-}
-#tabbrowser-tabs[orient="vertical"] .tab-background {
-  border-radius: var(--secondary) !important;
-}
-#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab[selected] .tab-background {
-  background: var(--surface-raised) !important;
-  box-shadow: inset 0 0 0 1px var(--border-subtle), var(--shadow-sm) !important;
-}
-#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab[selected] .tab-background::before {
-  content: "";
-  position: absolute;
-  inset-block: var(--space-s);
-  inset-inline-start: 0;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--ewe-ws-color);
-}
-#tabbrowser-tabs[orient="vertical"] .tab-label {
-  font-size: var(--font-size-md);
-}
-/* tabs.css paints labels from these two (on .tab-content), not from color */
-#tabbrowser-tabs .tabbrowser-tab {
-  --tab-text-color: var(--text-secondary) !important;
-  --tab-text-color-selected: var(--text-primary) !important;
-}
-#tabs-newtab-button {
-  color: var(--text-secondary) !important;
-}
-sidebar-main {
-  color: var(--text-primary) !important;
-}
-/* Firefox's "drag important tabs here" card (the pref dismisses it; this is
- * the backup): ewe pins from the tab menu */
-#drag-to-pin-promo-card {
+/* Firefox's downloads button in that toolbar draws its progress and its
+   "arrived" animation outside it, at the top of the window: downloads are
+   ewe's (2l), so it is never drawn */
+#downloads-button,
+#downloads-animation-container {
   display: none !important;
 }
+body {
+  background: var(--ewe-frame) !important;
+}
+#browser {
+  position: relative;
+  background: transparent !important;
+}
+/* ewe's keyboard focus ring on our own controls; Firefox's widgets use
+   --focus-outline-color (mapped above). Never on the page itself. */
+:is(#ewe-top, #ewe-rows, #ewe-bottom, #ewe-toast) :focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--border-width-1);
+}
 
-/* 2c. The page as a card on the window */
+/* 2b. The page: the App shell's pane, raised on the frame */
 #tabbrowser-tabbox {
-  margin: var(--ewe-gap) var(--ewe-gap) 0 0 !important;
+  position: relative;
+  margin: var(--ewe-gap) var(--ewe-gap) var(--ewe-gap) 0 !important;
   border-radius: var(--rounded) !important;
   overflow: clip !important;
-  box-shadow: var(--shadow-sm) !important;
+  background: var(--surface-raised);
+  box-shadow: var(--ewe-float-edge) !important;
   outline: 0 !important;
 }
 :root[inFullscreen] #tabbrowser-tabbox {
   margin: 0 !important;
   border-radius: 0 !important;
+  box-shadow: none !important;
 }
 
-/* 2d. The URL bar as the palette: invisible until focused (Ctrl+L, Ctrl+K,
- *     the address in the rail), then centred over the page. */
-#urlbar-container {
-  visibility: visible;
-  position: fixed !important;
-  top: 18vh;
-  inset-inline-start: calc(50% - 320px);
-  width: 640px !important;
-  max-width: none !important;
-  opacity: 0;
-  pointer-events: none;
+/* 2c. The sidebar: sits on the frame, no surface of its own */
+sidebar-main {
+  width: var(--ewe-rail-width) !important;
+  background: transparent !important;
+  color: var(--text-primary) !important;
+  box-sizing: border-box;
+  padding: var(--ewe-gap) !important;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
 }
-#urlbar-container:focus-within {
-  opacity: 1;
-  pointer-events: auto;
-}
-#urlbar {
-  --urlbar-height: var(--control-2xl) !important;
-}
-#urlbar-background {
-  background: var(--surface-overlay) !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: var(--rounded) !important;
-  box-shadow: var(--shadow-float) !important;
-}
-
-/* 2e. The bottom bar: workspaces left, tools right */
-#ewe-bottom-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  height: var(--ewe-bar-height);
-  padding: 0 var(--ewe-gap);
-  background: var(--surface-base);
-  color: var(--text-muted);
-  font-size: var(--font-size-s);
-  flex: none;
-}
-:root[inFullscreen] #ewe-bottom-bar {
+#sidebar-launcher-splitter {
   display: none;
 }
-#ewe-workspaces {
+#ewe-sidebar-head {
   display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex: 1;
-  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-s);
+  padding-bottom: var(--space-s);
 }
-.ewe-chip {
+
+/* icon buttons: the design system's ghost Icon button, md */
+.ewe-btn {
   appearance: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-md);
+  height: var(--control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--primary);
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.ewe-btn:hover:not([disabled]) {
+  background: var(--ewe-quiet);
+  color: var(--text-primary);
+}
+.ewe-btn:active:not([disabled]) {
+  background: var(--ewe-quiet-strong);
+}
+.ewe-btn[disabled] {
+  color: var(--text-disabled);
+}
+/* lit: what it switches is on (split view) */
+.ewe-btn[active] {
+  background: var(--ewe-quiet-strong);
+  color: var(--accent-text);
+}
+/* the ewe account: the first letter of who is signed in, the design system's
+   Avatar, xs */
+.ewe-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  border-radius: var(--fully-rounded);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold, 600);
+  line-height: 1;
+}
+/* as wide as a button: it balances the row so the marks stay in the middle */
+.ewe-btn-space {
+  flex: none;
+  width: var(--control-md);
+}
+.ewe-glyph {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* top and bottom rows: their icons stand on the tabs' icon and close columns */
+#ewe-top,
+#ewe-bottom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  height: var(--control-md);
+  padding-inline: var(--space-xxs);
+}
+#ewe-top .ewe-spacer {
+  flex: 1;
+}
+
+/* the address: a quiet field with the site's name; the full address, in a
+   sunken box with ewe's focus edge, while typing */
+#ewe-address {
+  display: flex;
+  align-items: center;
   gap: var(--space-s);
+  height: var(--control-lg);
+  padding: 0 var(--space-s);
+  border-radius: var(--primary);
+  background: var(--ewe-quiet);
+  box-shadow: inset 0 0 0 var(--focus-width) transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+#ewe-address:hover {
+  background: var(--ewe-quiet-strong);
+}
+#ewe-address:focus-within {
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 var(--focus-width) var(--focus-ring);
+}
+#ewe-site {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-muted);
+}
+#ewe-site .ewe-glyph {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+#ewe-url {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0 !important;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: var(--font-weight-medium, 500);
+  text-overflow: ellipsis;
+}
+#ewe-url:focus {
+  font-weight: var(--font-weight-regular, 400);
+}
+#ewe-url::placeholder {
+  color: var(--text-muted);
+  font-weight: var(--font-weight-regular, 400);
+  opacity: 1;
+}
+#ewe-url::selection,
+#urlbar-input::selection {
+  background: var(--accent-subtle);
+  color: var(--text-primary);
+}
+
+/* the tab strip keeps no gap of its own: the groups below space themselves;
+   its line above the bottom row, when the tabs scroll, is ewe's hairline */
+#tabbrowser-tabs[orient="vertical"] {
+  --tabstrip-inner-border: var(--border-width-1) solid var(--border-subtle);
+  /* the design system's Scrollbar thumb */
+  --tab-vertical-scrollbar-color: color-mix(in srgb, var(--border-strong) 60%, transparent) transparent !important;
+  gap: 0 !important;
+}
+
+/* the shared site grid: Firefox's pinned tabs, 4 across */
+#pinned-tabs-container[orient="vertical"]:has(.tabbrowser-tab) {
+  margin-bottom: var(--space-s);
+}
+#pinned-tabs-container[orient="vertical"]::part(items-wrapper) {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  grid-auto-rows: var(--control-xl) !important;
+  gap: var(--space-s);
+  padding-inline: 0 !important;
+}
+#pinned-tabs-container[orient="vertical"] .tabbrowser-tab {
+  --tab-pinned-min-width: 0;
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+#pinned-tabs-container[orient="vertical"] .tab-background {
+  margin: 0 !important;
+  border-radius: var(--primary) !important;
+  background: var(--ewe-quiet) !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+#pinned-tabs-container[orient="vertical"] .tabbrowser-tab:hover .tab-background {
+  background: var(--ewe-quiet-strong) !important;
+}
+#pinned-tabs-container[orient="vertical"] .tabbrowser-tab:is([selected], [ewe-peek-open]) .tab-background {
+  background: var(--ewe-raised) !important;
+  box-shadow: var(--ewe-raised-edge) !important;
+}
+#pinned-tabs-container[orient="vertical"] .tab-content {
+  justify-content: center;
+  padding: 0 !important;
+}
+#pinned-tabs-container[orient="vertical"] .tab-icon-image,
+#pinned-tabs-container[orient="vertical"] .tab-icon-stack {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
+#pinned-tabs-container[orient="vertical"] .tab-label-container {
+  display: none;
+}
+
+/* the workspace: its dot and name (Clear shows with the pointer), then the
+   New tab row; a group's distance below the address or the site grid */
+#ewe-rows {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--space-s);
+  /* a long workspace name must not widen the strip: it ends in an ellipsis */
+  contain: inline-size;
+}
+#ewe-ws-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  height: var(--control-md);
+  padding-inline: var(--space-s) var(--space-xxs);
+}
+#ewe-ws-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+#ewe-ws-dot::before {
+  content: "";
+  width: var(--space-s);
+  height: var(--space-s);
+  border-radius: var(--fully-rounded);
+  background: var(--ewe-ws-color);
+}
+#ewe-ws-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: var(--tracking-snug, 0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ewe-clear {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+#tabbrowser-tabs:hover #ewe-clear,
+#ewe-clear:focus-visible {
+  opacity: 1;
+}
+.ewe-text-btn {
+  appearance: none;
+  flex: none;
   height: var(--control-sm);
   padding: 0 var(--space-s);
   border: 0;
@@ -277,61 +454,850 @@ sidebar-main {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  white-space: nowrap;
+  font-size: var(--font-size-s);
+  font-weight: var(--font-weight-medium, 500);
 }
-.ewe-chip:hover {
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-}
-.ewe-chip[active] {
-  background: var(--surface-raised);
+.ewe-text-btn:hover {
+  background: var(--ewe-quiet);
   color: var(--text-primary);
-  box-shadow: var(--shadow-sm);
 }
-.ewe-chip > .dot {
-  width: var(--space-s);
-  height: var(--space-s);
-  border-radius: 50%;
-  background: var(--ws-color);
-  opacity: 0.55;
-}
-.ewe-chip[active] > .dot,
-.ewe-chip:hover > .dot {
-  opacity: 1;
-}
-#ewe-tools {
+.ewe-row {
+  appearance: none;
   display: flex;
-  gap: var(--space-xxs);
+  align-items: center;
+  gap: var(--space-s);
+  height: var(--control-lg);
+  margin: var(--space-xxs) 0;
+  padding: 0 var(--space-s);
+  border: 0;
+  border-radius: var(--primary);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: start;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
-#ewe-tools .ewe-iconbtn {
-  width: var(--control-sm);
-  height: var(--control-sm);
+.ewe-row:hover {
+  background: var(--ewe-quiet);
+  color: var(--text-primary);
 }
-#ewe-tools .ewe-iconbtn[open] {
-  background: var(--surface-raised);
-  color: var(--accent-text);
+.ewe-row:active {
+  background: var(--ewe-quiet-strong);
+}
+#tabs-newtab-button,
+#vertical-tabs-newtab-button,
+#drag-to-pin-promo-card,
+#pinned-drop-indicator:not([visible]),
+#vertical-pinned-tabs-splitter {
+  display: none !important;
 }
 
-/* 2f. Safe's inline list (EweSafeList.sys.mjs): a panel that never takes focus */
-#ewe-safe-list {
+/* tab rows (Firefox's vertical tabs): quiet on the frame, the selected one raised */
+#tabbrowser-tabs .tabbrowser-tab {
+  --tab-text-color: var(--text-secondary) !important;
+  --tab-text-color-hover: var(--text-primary) !important;
+  --tab-text-color-selected: var(--text-primary) !important;
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]) {
+  min-height: calc(var(--control-lg) + var(--space-xs)) !important;
+  padding: 0 !important;
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]) .tab-background {
+  margin-inline: 0 !important;
+  margin-block: var(--space-xxs) !important;
+  border-radius: var(--primary) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]):hover .tab-background {
+  background: var(--ewe-quiet) !important;
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]):is([selected], [ewe-peek-open]) .tab-background {
+  background: var(--ewe-raised) !important;
+  box-shadow: var(--ewe-raised-edge) !important;
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:focus-visible .tab-background {
+  outline: var(--focus-width) solid var(--focus-ring) !important;
+  outline-offset: var(--border-width-1) !important;
+}
+#tabbrowser-tabs[orient="vertical"] .tab-content {
+  gap: var(--space-s);
+  padding-inline: var(--space-s) var(--space-xs) !important;
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]) .tab-icon-image {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  margin-inline-end: 0 !important;
+}
+#tabbrowser-tabs[orient="vertical"] .tab-label {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:is([selected], [ewe-peek-open]) .tab-label {
+  font-weight: var(--font-weight-medium, 500);
+}
+#tabbrowser-tabs[orient="vertical"] .tab-close-button {
+  box-sizing: border-box;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  /* Firefox pulls it 3 px toward the edge: it stays 4 px inside the pill,
+     as far from its right side as from its top and bottom */
+  margin-inline: 0 !important;
+  padding: calc((var(--control-sm) - var(--icon-sm)) / 2);
+  border-radius: var(--secondary);
+  color: var(--text-muted);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+#tabbrowser-tabs[orient="vertical"] .tab-close-button:hover {
+  background: var(--ewe-quiet-strong);
+  color: var(--text-primary);
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([selected], [ewe-peek-open], :hover) .tab-close-button {
+  visibility: hidden;
+}
+
+/* bottom row: the library menu, a mark per workspace, a new workspace */
+#ewe-bottom {
+  margin-top: var(--space-s);
+}
+.ewe-ws-dots {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ewe-ws-dot {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: var(--control-md);
+  padding: 0 var(--space-xs);
+  border: 0;
+  border-radius: var(--secondary);
+  background: transparent;
+}
+/* where you are: the wider mark, like the bar's workspace underline */
+.ewe-ws-dot .dot {
+  width: var(--ewe-mark);
+  height: var(--ewe-mark);
+  border-radius: var(--fully-rounded);
+  background: var(--dot);
+  opacity: 0.45;
+  transition: width var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+.ewe-ws-dot:hover .dot {
+  opacity: 1;
+}
+.ewe-ws-dot[active] .dot {
+  width: var(--space-md);
+  opacity: 1;
+}
+
+/* the undo toast (Clear): the design system's Toast, on the page */
+#ewe-toast {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--space-md);
+  margin-inline: auto;
+  width: max-content;
+  max-width: min(var(--panel-lg), calc(100% - var(--space-lg)));
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  box-sizing: border-box;
+  min-height: var(--control-xl);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) calc(var(--space-s) + var(--space-xs));
+  border: var(--border-width-1) solid var(--border-subtle);
+  border-radius: var(--rounded);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-float);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  overflow: clip;
+  z-index: 5;
+}
+#ewe-toast:not([hidden]) {
+  animation: ewe-in-up var(--dur-base) var(--ease-out);
+}
+#ewe-toast[hidden] {
+  display: none;
+}
+@keyframes ewe-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-xs));
+  }
+}
+#ewe-toast .ewe-text-btn {
+  height: var(--control-lg);
+  border-radius: var(--primary);
+  color: var(--accent-text);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold, 600);
+}
+#ewe-toast .ewe-text-btn:hover {
+  background: var(--surface-hover);
+  color: var(--accent-text);
+}
+/* its timer: a line that runs out with the 5 seconds */
+#ewe-toast::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--border-width-2);
+  background: var(--accent);
+  transform-origin: 0 50%;
+  animation: ewe-toast-timer 5s linear forwards;
+}
+#ewe-toast:dir(rtl)::after {
+  transform-origin: 100% 50%;
+}
+@keyframes ewe-toast-timer {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* a split pair in the sidebar: one quiet pill holding both tabs */
+#tabbrowser-tabs tab-split-view-wrapper {
+  margin: var(--space-xxs) 0 !important;
+  padding: 0 var(--space-xxs) !important;
+  gap: var(--space-xxs) !important;
+  border-radius: calc(var(--primary) + var(--space-xxs)) !important;
+}
+#tabbrowser-tabs tab-split-view-wrapper[hasactivetab] {
+  background-color: var(--ewe-quiet) !important;
+}
+#tabbrowser-tabs tab-split-view-wrapper .tabbrowser-tab {
+  margin: 0 !important;
+}
+
+/* split view (Ctrl Shift S): the page becomes two panes, each raised on the
+   frame like the page itself; the selected one gets a neutral edge, not
+   Firefox's focus outline (that stays for keyboard focus) */
+#tabbrowser-tabbox:has(> #tabbrowser-tabpanels[splitview]) {
+  overflow: visible !important;
+  background: transparent;
+  box-shadow: none !important;
+}
+#tabbrowser-tabpanels[splitview] .split-view-panel {
+  margin: 0 !important;
+}
+#tabbrowser-tabpanels[splitview] .split-view-splitter {
+  --focus-outline-color: var(--border-strong);
+  margin-inline: var(--space-xxs) !important;
+}
+#tabbrowser-tabpanels[splitview] .split-view-panel > .browserContainer {
+  border: 0 !important;
+  border-radius: var(--rounded) !important;
+  background: var(--surface-raised) !important;
+  box-shadow: var(--ewe-float-edge) !important;
+  outline: 0 !important;
+}
+#tabbrowser-tabpanels[splitview] .split-view-panel.deck-selected > .browserContainer {
+  box-shadow: 0 0 0 var(--border-width-1) var(--border-strong), var(--shadow-float) !important;
+}
+split-view-footer,
+#statuspanel-label {
+  --border-color: var(--border-subtle) !important;
+  border-color: var(--border-subtle) !important;
+  background-color: var(--surface-overlay) !important;
+  color: var(--text-secondary) !important;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+}
+
+/* 2g. Peek (Alt-click a link): the link opens in a popup view over the page
+ *     you are on (EwePeek.sys.mjs). The page stays in view under a scrim and
+ *     takes no clicks; the peek is a raised card on it, room on both sides;
+ *     its three controls stand beside its top corner. A peek has no row in
+ *     the sidebar: the row of its page stands for both. */
+#tabbrowser-tabs .tabbrowser-tab[ewe-peek] {
+  display: none !important;
+}
+/* the page under it: still painted (Firefox hides every panel but the
+   selected one), full size even if it is half of a split pair */
+:root[ewe-peek] #tabbrowser-tabpanels > .ewe-peek-under {
+  display: flex !important;
+  visibility: inherit;
+  -moz-subtree-hidden-only-visually: 0;
+  position: absolute !important;
+  inset: 0 !important;
+  width: auto !important;
+  max-width: none !important;
+  margin: 0 !important;
+  pointer-events: none;
+  z-index: 0;
+}
+:root[ewe-peek] #tabbrowser-tabpanels::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--scrim);
+  animation: ewe-fade var(--dur-base) var(--ease-out);
+}
+@keyframes ewe-fade {
+  from {
+    opacity: 0;
+  }
+}
+#tabbrowser-tabpanels > .ewe-peek-panel.deck-selected {
+  /* beside it: the controls' column and a gap on each of its sides */
+  --ewe-peek-side: calc(var(--control-lg) + 2 * var(--space-s));
+  inset: var(--space-md) max(var(--ewe-peek-side), 8%) !important;
+  z-index: 2;
+  overflow: visible !important;
+}
+#tabbrowser-tabpanels > .ewe-peek-panel.deck-selected > .browserContainer {
+  border-radius: var(--rounded) !important;
+  overflow: clip;
+  background: var(--surface-raised);
+  box-shadow: var(--ewe-float-edge);
+}
+.ewe-peek-tools {
+  display: none;
+}
+#tabbrowser-tabpanels > .ewe-peek-panel.deck-selected > .ewe-peek-tools {
+  position: absolute;
+  top: 0;
+  inset-inline-start: calc(100% + var(--space-s));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+/* the design system's Icon button, lg, on a surface of its own (it stands
+   on the scrim) */
+.ewe-peek-tools .ewe-btn {
+  width: var(--control-lg);
+  height: var(--control-lg);
+  background: var(--surface-overlay);
+  box-shadow: var(--ewe-float-edge);
+  color: var(--text-secondary);
+}
+.ewe-peek-tools .ewe-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.ewe-peek-tools .ewe-btn:active {
+  background: var(--surface-pressed);
+}
+.ewe-peek-tools .ewe-btn:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--border-width-1);
+}
+
+/* 2h. The command bar (Ctrl T): Firefox's URL bar as ewe's launcher (Super+D,
+ *     ewe/dotfiles/quickshell/Launcher.qml), over the page in view. A panel
+ *     560 wide a fifth of the way down; a 56 px search row with the glass and
+ *     Esc; a line; 48 px rows with a 32 px icon, a name and a caption, Enter
+ *     on the one that is picked; a footer on surface-base. No scrim: the
+ *     launcher has none. It fades, it never slides.
+ *     Firefox draws the panel as two halves (the field's and the rows') and
+ *     sizes them from root-level variables, so those are set on the root. */
+:root {
+  --urlbar-background-overhang-open: var(--ewe-cmd-pad) !important;
+  --urlbarview-row-gutter: 0px !important;
+}
+#urlbar-container {
+  --ewe-cmd-width: calc(var(--panel-lg) - 2 * var(--ewe-cmd-pad));
+  visibility: visible;
+  position: fixed !important;
+  top: calc(20vh + var(--ewe-cmd-pad));
+  inset-inline-start: calc(50% - var(--ewe-cmd-width) / 2);
+  width: var(--ewe-cmd-width) !important;
+  max-width: calc(100% - var(--space-lg)) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+#urlbar-container:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+#urlbar {
+  --urlbar-height: var(--control-xl) !important;
+  --urlbar-min-height: var(--control-xl) !important;
+  --urlbar-background-color: var(--surface-raised);
+  --urlbar-background-color-focus: var(--surface-raised);
+  --urlbar-background-border: var(--border-width-1) solid var(--border-subtle);
+  --urlbar-background-border-open: var(--border-width-1) solid var(--border-subtle);
+  --urlbar-background-border-focused: var(--border-width-1) solid var(--border-subtle);
+  --urlbar-background-outline-focused: none;
+  --urlbar-background-border-radius: var(--ewe-cmd-radius);
+  --urlbar-background-border-top-radius-open: var(--ewe-cmd-radius);
+  --urlbar-background-box-shadow-open: var(--shadow-float);
+  --urlbar-input-container-outline-open: none;
+  --urlbar-input-container-outline-open-focused: none;
+  --urlbar-input-container-border: 0 solid transparent;
+  --urlbar-box-background-color: transparent;
+  --urlbarview-row-border-radius: var(--primary);
+  --urlbarview-row-min-height: var(--control-2xl);
+  --urlbarview-row-padding-block: var(--space-s);
+  --urlbarview-padding: 0px;
+  /* pointing at a row picks it: hover and the keyboard's row look the same */
+  --urlbarview-background-color-hover: var(--surface-hover);
+  --urlbarview-background-color-selected: var(--surface-hover);
+  --urlbarview-text-color-hover: var(--text-primary);
+  --urlbarview-text-color-selected: var(--text-primary);
+  --urlbarview-text-color-secondary: var(--text-muted);
+  --urlbarview-text-color-action: var(--text-muted);
+  --urlbarview-separator-color: var(--border-subtle);
+  --urlbarview-action-button-background-color: var(--glass-hover);
+  --urlbarview-action-button-background-color-hover: var(--glass-pressed);
+  --link-color: var(--text-muted);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+}
+/* before the rows come the panel is the search row and the footer */
+#urlbar[focused]:not([popover-open]) > .urlbar-background {
+  inset: calc(-1 * var(--ewe-cmd-pad));
+  inset-block-end: calc(-1 * (var(--ewe-cmd-pad) + var(--ewe-cmd-foot)));
+  border-radius: var(--ewe-cmd-radius);
+}
+#urlbar[focused] > .urlbar-background {
+  box-shadow: var(--shadow-float);
+}
+/* a plain field: no site identity, engine chip, star or go arrow, and no
+   ring around a field that is the whole dialog */
+#urlbar :is(#identity-box, #tracking-protection-icon-container, #page-action-buttons,
+            .searchmode-switcher, .urlbar-go-button, #star-button-box, #urlbar-label-box) {
+  display: none !important;
+}
+#urlbar > .urlbar-input-container {
+  outline: 0 !important;
+  border: 0 !important;
+  padding-inline: 0 !important;
+  gap: var(--space-s);
+}
+/* the search row: the glass 16 px in, 15 px text, Esc as its hint */
+#urlbar .urlbar-input-box {
+  margin-inline: 0 !important;
+  padding-inline-start: calc(var(--space-s) + var(--icon-lg) + var(--space-s));
+  background: url("chrome://global/skin/icons/search-glass.svg") no-repeat var(--space-s) center / var(--icon-lg);
+  -moz-context-properties: fill;
+  fill: var(--text-muted);
+}
+#urlbar .urlbar-input-box:dir(rtl) {
+  background-position-x: right var(--space-s);
+}
+#urlbar-input {
+  font-size: var(--font-size-lg) !important;
+}
+#urlbar-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+/* the design system's Kbd: Esc in the field, Enter on the picked row, the footer's keys */
+#urlbar > .urlbar-input-container::after,
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"])[selected] > .urlbarView-row-inner::after,
+.ewe-cmd-foot kbd {
+  box-sizing: border-box;
+  flex: none;
+  min-width: var(--ewe-kbd);
+  height: var(--ewe-kbd);
+  padding: 0 var(--space-xs);
+  border: var(--border-width-1) solid var(--border-strong);
+  border-bottom-width: var(--border-width-2);
+  border-radius: var(--slight);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium, 500);
+  line-height: var(--line-height-s);
+  text-align: center;
+}
+#urlbar > .urlbar-input-container::after {
+  content: "Esc";
+  margin-inline-end: var(--space-s);
+}
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"])[selected] > .urlbarView-row-inner::after {
+  content: "Enter";
+  margin-inline-start: var(--space-s);
+}
+/* the line under the search row, edge to edge (the view clips with a margin) */
+#urlbar > .urlbarView::before {
+  content: "";
+  flex: none;
+  height: var(--border-width-1);
+  margin: calc(var(--ewe-cmd-pad) + var(--border-width-1)) calc(-1 * var(--ewe-cmd-bleed)) var(--space-xs);
+  background: var(--border-subtle);
+}
+/* rows: a 32 px tile with the site's icon, then the name over a caption */
+#urlbar .urlbarView-row-inner {
+  padding-inline: var(--space-s) !important;
+}
+#urlbar .urlbarView-favicon {
+  box-sizing: content-box;
+  flex: none !important;
+  width: var(--icon-md) !important;
+  height: var(--icon-md) !important;
+  margin-inline: 0 calc(var(--space-s) + var(--space-xs)) !important;
+  padding: calc((var(--icon-2xl) - var(--icon-md)) / 2);
+  border-radius: var(--secondary);
+  background-color: var(--glass-hover);
+}
+#urlbar .urlbarView-type-icon {
+  display: none !important;
+}
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"]) .urlbarView-row-body-top {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-s);
+}
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"]) .urlbarView-row-body-top-no-wrap {
+  display: contents !important;
+}
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"]) .urlbarView-title {
+  flex: 0 0 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium, 500);
+  line-height: var(--line-height-md);
+}
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"]) :is(.urlbarView-title-separator, .urlbarView-tags:empty) {
+  display: none !important;
+}
+/* the caption: what Enter does ("Search with Google", "Switch to Tab") and
+   the address; Firefox shows the first only on the picked row and slides it in */
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"]) :is(.urlbarView-action, .urlbarView-url) {
+  visibility: visible !important;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background-image: none !important;
+  animation: none !important;
+  color: var(--text-muted) !important;
+  font-size: var(--font-size-xs) !important;
+  line-height: var(--line-height-xs);
+}
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"]) :is(.urlbarView-action, .urlbarView-url):empty {
+  display: none !important;
+}
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"]) .urlbarView-action {
+  flex: 0 0 auto;
+}
+#urlbar .urlbarView-row:not([type="tip"], [type="dynamic"]) .urlbarView-url {
+  flex: 1 1 0;
+}
+#urlbar .urlbarView-row[selected] {
+  color: var(--text-primary) !important;
+}
+#urlbar .urlbarView-action-btn {
+  border-radius: var(--secondary) !important;
+  font-weight: var(--font-weight-medium, 500) !important;
+}
+/* a group's heading, where Firefox shows one: the overline style */
+#urlbar .urlbarView-row[label]::before {
+  color: var(--text-muted) !important;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: var(--tracking-wide, 0.06em);
+  text-transform: uppercase;
+}
+/* the footer: what the keyboard does, on surface-base, down to the panel's
+   bottom corners. One sits under the rows, one under the bare field. */
+.ewe-cmd-foot {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-md);
+  box-sizing: border-box;
+  height: var(--ewe-cmd-foot);
+  padding: 0 calc(var(--space-s) + var(--space-xs));
+  border-top: var(--border-width-1) solid var(--border-subtle);
+  border-radius: 0 0 calc(var(--ewe-cmd-radius) - var(--border-width-1)) calc(var(--ewe-cmd-radius) - var(--border-width-1));
+  background: var(--surface-base);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+}
+.ewe-cmd-foot .hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  white-space: nowrap;
+}
+#ewe-cmd-hints {
+  margin: var(--space-xs) calc(-1 * var(--ewe-cmd-bleed)) calc(-1 * var(--ewe-cmd-bleed));
+}
+#ewe-cmd-foot {
+  position: absolute;
+  top: calc(100% + var(--ewe-cmd-pad));
+  inset-inline: calc(-1 * var(--ewe-cmd-bleed));
+}
+#urlbar:not([focused]) > #ewe-cmd-foot,
+#urlbar[popover-open] > #ewe-cmd-foot {
+  display: none;
+}
+
+/* 2i. Compact (Ctrl B): the page slides over the sidebar and keeps the
+ *     window's gap on its left; the sidebar under it goes out of sight (it
+ *     showed through that gap). The left edge, or Ctrl L, brings it back. */
+sidebar-main {
+  transition: opacity var(--dur-base) var(--ease-out), visibility 0s;
+}
+#tabbrowser-tabbox {
+  transition: transform var(--dur-base) var(--ease-out), margin var(--dur-base) var(--ease-out);
+}
+:root[ewe-compact] #tabbrowser-tabbox {
+  margin-inline-start: calc(var(--ewe-gap) - var(--ewe-rail-width)) !important;
+  z-index: 2;
+}
+/* with a panel open (History, Bookmarks), the panel is next to the sidebar:
+   it is what moves over it, and the page stays beside the panel */
+:root[ewe-compact] #sidebar-box:not([hidden]) {
+  margin-inline-start: calc(var(--ewe-gap) - var(--ewe-rail-width)) !important;
+  z-index: 2;
+}
+:root[ewe-compact][ewe-reveal] #sidebar-box:not([hidden]) {
+  margin-inline-start: 0 !important;
+}
+:root[ewe-compact] #sidebar-box:not([hidden]) ~ #tabbrowser-tabbox {
+  margin-inline-start: 0 !important;
+  transform: none !important;
+}
+:root[ewe-compact]:not([ewe-reveal]) sidebar-main {
+  opacity: 0;
+  visibility: hidden;
+  /* gone once it has faded */
+  transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base);
+}
+:root[ewe-compact][ewe-reveal]:not([ewe-compact-reveal="resize"]) #tabbrowser-tabbox {
+  transform: translateX(calc(var(--ewe-rail-width) - var(--ewe-gap)));
+}
+:root[ewe-compact][ewe-reveal][ewe-compact-reveal="resize"] #tabbrowser-tabbox {
+  margin-inline-start: 0 !important;
+}
+:root[ewe-compact][ewe-reveal] sidebar-main {
+  z-index: 3;
+}
+#ewe-edge {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--space-s);
+  z-index: 20;
+  cursor: e-resize;
+  display: none;
+}
+:root[ewe-compact]:not([ewe-reveal]) #ewe-edge {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  sidebar-main,
+  #tabbrowser-tabbox,
+  #urlbar-container,
+  .ewe-ws-dot .dot {
+    transition: none !important;
+  }
+  #ewe-toast {
+    animation: none !important;
+  }
+  #ewe-toast::after {
+    display: none;
+  }
+}
+
+/* 2i′. Fullscreen (F11, or the desktop's own): the page has the whole screen,
+ *      no gap, no corners. The sidebar is out of sight and comes OVER the page
+ *      (the left edge of the screen, Ctrl L, Ctrl B), so the page never
+ *      changes size; it has the frame's surface then, since nothing is behind
+ *      it but the page. Whatever the window was before (docked or compact),
+ *      this is the one fullscreen layout. A page's own fullscreen (a video)
+ *      shows the page and nothing else: Firefox takes the sidebar out itself. */
+:root[inFullscreen] #tabbrowser-tabbox {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  z-index: 2;
+}
+/* nothing between the page and the screen's edge: Firefox draws a line and
+   a corner where a page meets the sidebar */
+:root[inFullscreen] #tabbrowser-tabpanels > :not(.split-view-panel) .browserContainer {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+:root[inFullscreen]:not([inDOMFullscreen]) #tabbrowser-tabbox {
+  margin-inline-start: calc(-1 * var(--ewe-rail-width)) !important;
+}
+:root[inFullscreen]:not([inDOMFullscreen]) #sidebar-box:not([hidden]) {
+  margin: 0 !important;
+  margin-inline-start: calc(-1 * var(--ewe-rail-width)) !important;
+  border-radius: 0 !important;
+  z-index: 2;
+}
+:root[inFullscreen] #sidebar-box:not([hidden]) ~ #tabbrowser-tabbox {
+  margin-inline-start: 0 !important;
+}
+:root[inFullscreen]:not([ewe-reveal]) sidebar-main {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base);
+}
+/* over the page: the sidebar's own column is what is stacked (its inside
+   cannot rise above the page by itself) */
+:root[inFullscreen][ewe-reveal] #sidebar-container {
+  position: relative;
+  z-index: 3;
+}
+:root[inFullscreen][ewe-reveal] sidebar-main {
+  background: var(--ewe-frame) !important;
+  box-shadow: var(--ewe-float-edge);
+}
+/* the screen's edge is a stop for the pointer: two pixels are enough, and
+   leave the page's own left edge alone */
+:root[inFullscreen]:not([inDOMFullscreen], [ewe-reveal]) #ewe-edge {
+  display: block;
+  width: var(--space-xxs);
+}
+:root[inDOMFullscreen] #ewe-edge {
+  display: none !important;
+}
+
+/* 2i″. The panels Firefox opens beside the sidebar (History, Bookmarks): a
+ *      pane like the page, raised on the frame; the splitter between it and
+ *      the page is the gap. What is in it takes ewe's tokens through
+ *      EwePages (it is a document of its own). */
+#sidebar-box {
+  margin: var(--ewe-gap) 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: var(--rounded) !important;
+  background: var(--surface-raised) !important;
+  color: var(--text-primary) !important;
+  box-shadow: var(--ewe-float-edge);
+  overflow: clip;
+  font-family: var(--font-sans);
+}
+#sidebar-splitter {
+  width: var(--ewe-gap) !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+#sidebar-box ~ #sidebar-splitter:not([hidden]) ~ #tabbrowser-tabbox,
+#sidebar-box:not([hidden]) ~ #tabbrowser-tabbox {
+  margin-inline-start: 0 !important;
+}
+
+/* 2i‴. Dragging a tab. Firefox lifts the tab out of the list (position:
+ *      absolute) and places it by its distance from the top of the tab strip,
+ *      so the strip has to be what it is placed against. It was not: ewe's
+ *      rows above the strip (the buttons, the address) pushed every dragged
+ *      tab up by their height, away from the pointer. */
+#tabbrowser-tabs[orient="vertical"] {
+  position: relative;
+}
+/* While the tab itself follows the pointer inside the strip, Firefox's small
+   picture of the page is not shown beside it; it is back once the pointer
+   leaves the strip (to another window, or out to make one). */
+:root:has(#tabbrowser-tabs[movingtab]) .dragfeedback-tab {
+  opacity: 0;
+}
+
+/* 2j. Menus: the design system's Menu (Firefox's own popups, restyled) */
+menupopup {
+  --panel-background-color: var(--surface-overlay);
+  --panel-text-color: var(--text-primary);
+  --panel-border-color: var(--border-subtle);
+  --panel-border-radius: var(--rounded);
+  --panel-padding: var(--space-xs);
+  --panel-padding-block: var(--space-xs);
+  --panel-box-shadow: var(--shadow-float);
+  --panel-box-shadow-margin: var(--space-s);
+  --menuitem-border-radius: var(--secondary);
+  --menuitem-padding-inline: var(--space-s);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+}
+/* at least half a small panel wide (the Menu's 176 px floor) */
+menupopup:not(menulist > menupopup)::part(content) {
+  min-width: calc(var(--panel-sm) / 2);
+}
+menupopup > :is(menuitem, menu) {
+  min-height: var(--control-md);
+  box-sizing: border-box;
+}
+menupopup > :is(menuitem, menu):where([_moz-menuactive]:not([disabled])) {
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+}
+menupopup > :is(menuitem, menu):where([disabled]) {
+  color: var(--text-disabled);
+}
+menupopup > menuseparator {
+  padding-block: var(--space-xs);
+}
+menupopup > menuseparator::before {
+  border-top-color: var(--border-subtle);
+}
+
+/* the find bar (Ctrl F), at the foot of the page: a raised bar with ewe's
+   Text field (its border turns focus-ring; no extra ring) */
+findbar {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  color: var(--text-primary) !important;
+}
+.findbar-textbox {
+  border-radius: var(--primary) !important;
+  font: inherit;
+}
+.findbar-textbox:focus {
+  border-color: var(--focus-ring) !important;
+  outline: 0 !important;
+}
+
+/* 2k. Safe's panels draw their surface the way menus do: Firefox's own
+ *     panel part, filled from ewe (overlay surface, hairline, float shadow) */
+#ewe-safe-list,
+#ewe-safe-prompt {
   appearance: none;
   background: transparent;
   border: 0;
+  --panel-background: var(--surface-overlay);
+  --panel-background-color: var(--surface-overlay);
+  --panel-text-color: var(--text-primary);
+  --panel-border-color: var(--border-subtle);
+  --panel-border-radius: var(--rounded);
+  --panel-box-shadow: var(--shadow-float);
+  --panel-box-shadow-margin: var(--space-s);
   --panel-padding: 0;
-  --panel-background: transparent;
-  --panel-border-color: transparent;
 }
+
+/* Safe's inline list (EweSafeList.sys.mjs): a panel that never takes focus */
 .ewe-safe-list {
   display: flex;
   flex-direction: column;
-  max-width: 420px;
-  max-height: 320px;
+  max-width: var(--panel-md);
+  max-height: calc(var(--control-lg) * 10);
   overflow-y: auto;
   padding: var(--space-xs);
-  background: var(--surface-overlay);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--rounded);
-  box-shadow: var(--shadow-float);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: var(--font-size-md);
@@ -354,13 +1320,294 @@ sidebar-main {
 }
 .ewe-safe-row.app,
 .ewe-safe-row.unlock {
-  color: var(--accent-text);
+  color: var(--text-secondary);
 }
 .ewe-safe-row.login + .ewe-safe-row.app {
   margin-top: var(--space-xs);
-  border-top: 1px solid var(--border-subtle);
+  border-top: var(--border-width-1) solid var(--border-subtle);
   border-radius: 0 0 var(--secondary) var(--secondary);
 }
 .ewe-safe-row.note {
   color: var(--text-muted);
+}
+
+/* "Save this login to Safe?" (EweSafePrompt.sys.mjs) */
+.ewe-safe-prompt {
+  box-sizing: border-box;
+  width: calc(var(--panel-sm) - 2 * var(--border-width-1));
+  padding: var(--space-md);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+}
+.ewe-safe-prompt .title {
+  font-weight: var(--font-weight-semibold, 600);
+}
+.ewe-safe-prompt .who {
+  margin-top: var(--space-xs);
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+}
+/* the main action sits on the right (it comes first in the markup) */
+.ewe-safe-prompt .buttons {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: var(--space-s);
+  margin-top: var(--space-md);
+}
+/* the design system's Button, md: secondary, and one primary */
+.ewe-safe-prompt button {
+  appearance: none;
+  height: var(--control-md);
+  padding: 0 calc(var(--space-s) + var(--space-xs));
+  border: var(--border-width-1) solid var(--border-strong);
+  border-radius: var(--primary);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: var(--font-weight-medium, 500);
+}
+.ewe-safe-prompt button:hover {
+  background: var(--surface-hover);
+}
+.ewe-safe-prompt button.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ewe-safe-prompt button.primary:hover {
+  background: var(--accent-hover);
+}
+
+/* a line of a menu that only says something (the ewe account's name) */
+menuitem.ewe-menu-note[disabled] {
+  color: var(--text-secondary) !important;
+  opacity: 1 !important;
+}
+menuitem.ewe-menu-note[disabled]:first-child {
+  color: var(--text-primary) !important;
+  font-weight: var(--font-weight-medium, 500);
+}
+
+/* 2l. Downloads (EweDownloads.sys.mjs): a button in the bottom row while
+ *     there are downloads to show, and its panel in the floating grammar */
+
+/* the button takes the blank that balances the row: the marks stay centred */
+#ewe-bottom:has(#ewe-dl:not([hidden])) .ewe-btn-space {
+  display: none;
+}
+#ewe-dl {
+  position: relative;
+}
+#ewe-dl[open] {
+  background: var(--ewe-quiet-strong);
+  color: var(--text-primary);
+}
+/* a download landed: the glyph says so for a moment */
+#ewe-dl[landed] {
+  color: var(--accent-text);
+}
+#ewe-dl[landed] .ewe-glyph {
+  animation: ewe-dl-land var(--dur-slow) var(--ease-out);
+}
+@keyframes ewe-dl-land {
+  from {
+    transform: translateY(calc(-1 * var(--space-xs)));
+    opacity: 0;
+  }
+}
+/* the ring: round the button while something runs, the accent for what has
+   come (as the dock draws it) */
+.ewe-dl-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  rotate: -90deg;
+  fill: none;
+  stroke-width: var(--border-width-2);
+  pointer-events: none;
+  visibility: hidden;
+}
+#ewe-dl[busy] .ewe-dl-ring {
+  visibility: visible;
+}
+.ewe-dl-ring .track {
+  stroke: var(--ewe-quiet-strong);
+}
+.ewe-dl-ring .bar {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: var(--ewe-dl-done, 100);
+  transition: stroke-dashoffset var(--dur-slow) var(--ease-out);
+}
+/* a size nobody knows yet: a quarter that goes round */
+#ewe-dl[indeterminate] .ewe-dl-ring .bar {
+  stroke-dashoffset: 75;
+  transform-origin: 50% 50%;
+  animation: ewe-dl-spin calc(var(--dur-slow) * 4) linear infinite;
+}
+@keyframes ewe-dl-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ewe-dl[indeterminate] .ewe-dl-ring .bar,
+  #ewe-dl[landed] .ewe-glyph {
+    animation: none;
+  }
+}
+
+/* the panel: Firefox's panel part, filled from ewe (as Safe's are) */
+#ewe-dl-panel {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  --panel-background: var(--surface-overlay);
+  --panel-background-color: var(--surface-overlay);
+  --panel-text-color: var(--text-primary);
+  --panel-border-color: var(--glass-border);
+  --panel-border-radius: var(--rounded);
+  --panel-box-shadow: var(--shadow-float);
+  --panel-box-shadow-margin: var(--space-s);
+  --panel-padding: 0;
+}
+#ewe-dl-panel[animate="open"] .ewe-dl {
+  animation: ewe-dl-in var(--dur-base) var(--ease-out);
+}
+@keyframes ewe-dl-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.ewe-dl {
+  box-sizing: border-box;
+  width: calc(var(--panel-sm) - 2 * var(--border-width-1));
+  display: flex;
+  flex-direction: column;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+}
+.ewe-dl .head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  height: var(--control-xl);
+  padding-inline: calc(var(--space-s) + var(--space-xs)) var(--space-xs);
+  border-bottom: var(--border-width-1) solid var(--border-subtle);
+}
+.ewe-dl .head .title {
+  flex: 1;
+  font-weight: var(--font-weight-semibold, 600);
+}
+.ewe-dl .head .ewe-text-btn {
+  height: var(--control-md);
+}
+.ewe-dl .list {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--control-2xl) * 7);
+  overflow-y: auto;
+  padding: var(--space-xs);
+}
+.ewe-dl .empty {
+  padding: var(--space-md);
+  color: var(--text-muted);
+  text-align: center;
+}
+.ewe-dl .row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--control-2xl);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-s);
+  border-radius: var(--primary);
+}
+.ewe-dl .row:hover {
+  background: var(--glass-hover);
+}
+.ewe-dl .row[openable] {
+  cursor: pointer;
+}
+.ewe-dl .ficon {
+  flex: none;
+  width: var(--icon-xl);
+  height: var(--icon-xl);
+}
+.ewe-dl .row:is([data-state="cancelled"], [data-state="interrupted"]) .ficon {
+  opacity: var(--opacity-glass);
+}
+.ewe-dl .text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+}
+.ewe-dl .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ewe-dl .row:is([data-state="cancelled"], [data-state="interrupted"]) .name {
+  color: var(--text-secondary);
+}
+.ewe-dl .meta {
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ewe-dl .row[data-state="interrupted"] .meta {
+  color: var(--danger);
+}
+/* the bar only while it runs or waits (the design system's Progress bar:
+   the track in surface-hover, the fill accent; paused, the fill is muted) */
+.ewe-dl .bar {
+  display: none;
+  height: calc(var(--border-width-2) * 2);
+  border-radius: var(--fully-rounded);
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+.ewe-dl .row:is([data-state="progressing"], [data-state="paused"]) .bar {
+  display: block;
+}
+.ewe-dl .fill {
+  height: 100%;
+  width: 0;
+  border-radius: var(--fully-rounded);
+  background: var(--accent);
+  transition: width var(--dur-slow) var(--ease-out);
+}
+.ewe-dl .row[data-state="paused"] .fill {
+  background: var(--text-muted);
+}
+.ewe-dl .acts {
+  flex: none;
+  display: flex;
+  gap: var(--space-xxs);
+}
+.ewe-dl .acts .ewe-btn:hover:not([disabled]) {
+  background: var(--glass-pressed);
+}
+.ewe-dl .foot {
+  appearance: none;
+  height: var(--control-xl);
+  border: 0;
+  border-top: var(--border-width-1) solid var(--border-subtle);
+  border-radius: 0 0 var(--rounded) var(--rounded);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+}
+.ewe-dl .foot:hover {
+  background: var(--glass-hover);
+  color: var(--text-primary);
 }

@@ -8,7 +8,7 @@
  * never takes focus (`noautofocus`): typing stays in the page, and the page
  * script sends the arrow keys, Enter and Escape here while the list is open.
  *
- * Rows: the logins that fit the frame's origin (from ewe-browser-core:
+ * Rows: the logins that fit the frame's origin (from ewe-web-core:
  * summaries only), then Unlock Safe / Open Safe. Picking a login asks the
  * core for the secret (the core checks again that the login fits the
  * origin) and sends it to that frame only, after checking the frame still

@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * ewe Browser's chrome (RFC-013 §6): loaded once per app, it decorates every
+ * ewe Web's chrome (RFC-013 §6): loaded once per app, it decorates every
  * browser window with the ewe look (ewe.css + live tokens), the rail head
  * (back, forward, reload, the address), the bottom bar with workspaces, and
- * keeps the link to ewe-browser-core, the Rust sidecar.
+ * keeps the link to ewe-web-core, the Rust sidecar.
  *
  * Rust owns state and I/O, this file owns pixels. Nothing here edits Firefox
  * files: everything is added at window load.
@@ -18,6 +18,11 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  EweSidebar: "resource://ewe/EweSidebar.sys.mjs",
+  EwePages: "resource://ewe/EwePages.sys.mjs",
+  EwePeek: "resource://ewe/EwePeek.sys.mjs",
+  EweHome: "resource://ewe/EweHome.sys.mjs",
+  EweDownloads: "resource://ewe/EweDownloads.sys.mjs",
 });
 
 const SHEET = "resource://ewe/ewe.css";
@@ -26,15 +31,18 @@ const WS_KEY = "ewe-workspaces";
 const TAB_WS_KEY = "ewe-ws";
 
 // shared/workspaces.ts WORKSPACE_COLORS, in the same order
+// Workspace colours are theme tokens (owner, 2026-12-03: every colour from
+// ewe Settings and the global theme). The keys are what a saved workspace
+// stores; the order is the order new workspaces take them, far hues first.
 const WS_COLORS = {
-  ewellow: "#eeb407",
-  amber: "#f9a870",
-  coral: "#ff7a6b",
-  rose: "#f28bb4",
-  violet: "#b48cff",
-  sky: "#76c7ff",
-  mint: "#69d6aa",
-  slate: "#a8a49d",
+  ewellow: "var(--accent)",
+  sky: "var(--info)",
+  mint: "var(--success)",
+  coral: "var(--danger)",
+  violet: "color-mix(in oklab, var(--info), var(--danger))",
+  amber: "var(--warning)",
+  rose: "color-mix(in oklab, var(--danger), var(--info) 30%)",
+  slate: "var(--text-muted)",
 };
 
 const ICON = {
@@ -56,6 +64,9 @@ const ICON = {
 const core = {
   proc: null,
   theme: null,
+  // who is signed in to ewe: { name, email, server }, or null (ewe Sync's own
+  // file, read and watched by the sidecar)
+  account: null,
   nextId: 1,
   pending: new Map(),
   restarts: 0,
@@ -66,7 +77,7 @@ const core = {
       return pref;
     }
     const file = Services.dirsvc.get("GreD", Ci.nsIFile);
-    file.append("ewe-browser-core");
+    file.append("ewe-web-core");
     return file.path;
   },
 
@@ -79,7 +90,7 @@ const core = {
         stderr: "stdout",
       });
     } catch (e) {
-      console.error("ewe: ewe-browser-core did not start", e);
+      console.error("ewe: ewe-web-core did not start", e);
       return;
     }
     this.proc = proc;
@@ -106,7 +117,7 @@ const core = {
     }
     this.proc = null;
     for (const { reject } of this.pending.values()) {
-      reject(new Error("ewe-browser-core stopped"));
+      reject(new Error("ewe-web-core stopped"));
     }
     this.pending.clear();
     // §6.9: the browser keeps browsing; the core comes back with back-off
@@ -117,7 +128,7 @@ const core = {
 
   request(op, args = {}) {
     if (!this.proc) {
-      return Promise.reject(new Error("ewe-browser-core is not running"));
+      return Promise.reject(new Error("ewe-web-core is not running"));
     }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -131,6 +142,16 @@ const core = {
       this.theme = msg.theme;
       for (const win of Services.wm.getEnumerator("navigator:browser")) {
         applyTheme(win);
+      }
+      return;
+    }
+    if (msg.event === "account") {
+      this.account = msg.account ?? null;
+      lazy.EwePages.setAccount(this.account, () => manageAccount());
+      for (const win of Services.wm.getEnumerator("navigator:browser")) {
+        if (win.eweDecorated) {
+          lazy.EweSidebar.renderAccount(win, API);
+        }
       }
       return;
     }
@@ -160,6 +181,7 @@ function applyTheme(win) {
   if (!t) {
     appliedKeys.set(win, []);
     root.removeAttribute("ewe-variant");
+    lazy.EwePages.refresh(win, null);
     return;
   }
   // `base` (shape, size, fonts, motion) always; `vars` (colours) while the
@@ -171,6 +193,8 @@ function applyTheme(win) {
   root.style.colorScheme = t.variant;
   root.setAttribute("ewe-variant", t.variant);
   appliedKeys.set(win, [...Object.keys(all), "color-scheme"]);
+  // Firefox's own pages (Settings, Add-ons, …) and websites' light or dark
+  lazy.EwePages.refresh(win, t.variant);
 }
 
 /* ---------------------------------------------------------------- DOM */
@@ -196,62 +220,6 @@ function iconButton(doc, id, icon, title, onClick) {
   return el(doc, "button", { id, class: "ewe-iconbtn", title, on: { click: onClick } }, [
     el(doc, "img", { src: icon, alt: "" }),
   ]);
-}
-
-/* ---------------------------------------------------------------- rail head */
-
-function buildRailHead(win) {
-  const doc = win.document;
-  const gBrowser = win.gBrowser;
-  const nav = el(doc, "div", { id: "ewe-rail-nav" }, [
-    iconButton(doc, "ewe-back", ICON.back, "Back", () => gBrowser.goBack()),
-    iconButton(doc, "ewe-forward", ICON.forward, "Forward", () => gBrowser.goForward()),
-    iconButton(doc, "ewe-reload", ICON.reload, "Reload", () => gBrowser.reload()),
-  ]);
-  const address = el(doc, "button", {
-    id: "ewe-address",
-    title: "Edit the address (Ctrl+L)",
-    on: { click: () => win.gURLBar.select() },
-  });
-  const head = el(doc, "div", { id: "ewe-rail-head" }, [nav, address]);
-  const tabs = doc.getElementById("vertical-tabs");
-  tabs.before(head);
-  const slot = tabs.getAttribute("slot");
-  if (slot) {
-    head.setAttribute("slot", slot);
-  }
-
-  const update = () => {
-    const browser = gBrowser.selectedBrowser;
-    doc.getElementById("ewe-back").toggleAttribute("disabled", !browser.canGoBack);
-    doc.getElementById("ewe-forward").toggleAttribute("disabled", !browser.canGoForward);
-    const uri = browser.currentURI;
-    let host = "";
-    let path = "";
-    let secure = false;
-    try {
-      if (uri.schemeIs("http") || uri.schemeIs("https")) {
-        host = uri.host.replace(/^www\./, "");
-        path = uri.pathQueryRef === "/" ? "" : uri.pathQueryRef;
-        secure = uri.schemeIs("https");
-      } else if (!["about:blank", "about:newtab", "about:home"].includes(uri.spec)) {
-        host = uri.spec;
-      }
-    } catch {
-      host = uri.spec;
-    }
-    address.replaceChildren(
-      el(doc, "img", { src: secure ? ICON.lock : ICON.globe, alt: "" }),
-      el(doc, "span", { class: "host" }, [host || "Search or enter address"]),
-      el(doc, "span", { class: "path" }, [path]),
-    );
-  };
-  gBrowser.addProgressListener({
-    QueryInterface: ChromeUtils.generateQI(["nsIWebProgressListener", "nsISupportsWeakReference"]),
-    onLocationChange: update,
-  });
-  gBrowser.tabContainer.addEventListener("TabSelect", update);
-  update();
 }
 
 /* ---------------------------------------------------------------- workspaces */
@@ -305,9 +273,11 @@ function activateWs(win, id) {
     }
   }
   for (const tab of gBrowser.tabs) {
-    // Pinned tabs belong to their workspace too (owner, 2026-12-03); stock
-    // Firefox ignores hideTab() on a pinned tab, patch 0001 lets this
-    // caller ("ewe-workspace") hide it.
+    // Firefox's pinned tabs are the site grid shared by every workspace
+    // (owner's design, 2026-12-03), so they are never hidden here.
+    if (tab.pinned) {
+      continue;
+    }
     if (tabWs(win, tab) === id) {
       gBrowser.showTab(tab);
     } else {
@@ -315,12 +285,14 @@ function activateWs(win, id) {
     }
   }
   const ws = state.list.find(w => w.id === id);
-  win.document.documentElement.style.setProperty(
-    "--ewe-ws-color",
-    WS_COLORS[ws.color] ?? WS_COLORS.ewellow
-  );
+  lazy.EweSidebar.setFloor(win, WS_COLORS[ws.color] ?? WS_COLORS.ewellow);
   saveWs(win);
-  renderChips(win);
+  lazy.EweSidebar.renderSwitch(win, API);
+  const order = state.list.findIndex(w => w.id === id);
+  if (win.eweLastWs !== undefined && win.eweLastWs !== order) {
+    lazy.EweSidebar.slideContent(win, order > win.eweLastWs ? 1 : -1);
+  }
+  win.eweLastWs = order;
 }
 
 function newWs(win) {
@@ -337,68 +309,19 @@ function newWs(win) {
   activateWs(win, id);
 }
 
-function renderChips(win) {
-  const doc = win.document;
-  const box = doc.getElementById("ewe-workspaces");
-  if (!box) {
-    return;
-  }
-  const state = wsState(win);
-  const counts = new Map();
-  for (const tab of win.gBrowser.tabs) {
-    const id = tabWs(win, tab);
-    counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  box.replaceChildren(
-    ...state.list.map(ws =>
-      el(
-        doc,
-        "button",
-        {
-          class: "ewe-chip",
-          "data-ws": ws.id,
-          active: ws.id === state.active,
-          title: `${ws.name} · ${counts.get(ws.id) ?? 0} tabs`,
-          style: `--ws-color: ${WS_COLORS[ws.color] ?? WS_COLORS.ewellow}`,
-          on: { click: () => activateWs(win, ws.id) },
-        },
-        [el(doc, "span", { class: "dot" }), ws.name]
-      )
-    ),
-    iconButton(doc, "ewe-ws-new", ICON.plus, "New workspace", () => newWs(win))
-  );
-}
-
-function buildBottomBar(win) {
-  const doc = win.document;
-  const sidebar = view => () => win.SidebarController?.toggle(view);
-  const bar = el(doc, "div", { id: "ewe-bottom-bar" }, [
-    el(doc, "div", { id: "ewe-workspaces" }),
-    el(doc, "div", { id: "ewe-tools" }, [
-      iconButton(doc, "ewe-tool-bookmarks", ICON.bookmarks, "Bookmarks", sidebar("viewBookmarksSidebar")),
-      iconButton(doc, "ewe-tool-downloads", ICON.downloads, "Downloads", () =>
-        win.DownloadsPanel?.showDownloadsHistory?.()
-      ),
-      iconButton(doc, "ewe-tool-history", ICON.history, "History", sidebar("viewHistorySidebar")),
-      iconButton(doc, "ewe-tool-settings", ICON.settings, "Settings", () => win.openPreferences()),
-    ]),
-  ]);
-  doc.getElementById("browser").after(bar);
-
+/** Tabs follow their workspace: new ones join the active one; picking a tab
+ * of another workspace (all-tabs menu, a link) switches to it. */
+function wireWorkspaces(win) {
   const gBrowser = win.gBrowser;
   gBrowser.tabContainer.addEventListener("TabOpen", e => {
     if (!e.target.hasAttribute(TAB_WS_KEY)) {
       setTabWs(win, e.target, wsState(win).active);
     }
-    renderChips(win);
   });
-  gBrowser.tabContainer.addEventListener("TabClose", () =>
-    lazy.setTimeout(() => renderChips(win), 0)
-  );
   gBrowser.tabContainer.addEventListener("TabSelect", e => {
     const id = tabWs(win, e.target);
-    if (id !== wsState(win).active) {
-      activateWs(win, id); // selected from elsewhere (all-tabs menu, a link)
+    if (id !== wsState(win).active && !e.target.pinned) {
+      activateWs(win, id);
     }
   });
   for (const tab of gBrowser.tabs) {
@@ -409,14 +332,95 @@ function buildBottomBar(win) {
   activateWs(win, wsState(win).active);
 }
 
+/** The ewe account is managed in ewe Sync: open it there. */
+function manageAccount() {
+  core.request("account.manage").catch(e => console.error("ewe: ewe Sync did not open", e));
+}
+
+/** Ctrl B / the toggle: docked ↔ compact (the card slides over the sidebar).
+ * In fullscreen there is one layout, the page on the whole screen: there the
+ * key brings the sidebar over the page, and takes it away again. */
+function toggleCompact(win) {
+  const root = win.document.documentElement;
+  if (root.hasAttribute("inFullscreen")) {
+    if (root.hasAttribute("ewe-reveal")) {
+      root.removeAttribute("ewe-reveal");
+    } else {
+      // "pinned": it stays until the key, Esc or a press on the page
+      root.setAttribute("ewe-reveal", "pinned");
+    }
+    return;
+  }
+  // how the sidebar comes back in compact: "slide" (the card slides aside,
+  // the default) or "resize" (the card narrows)
+  const mode = Services.prefs.getStringPref("ewe.sidebar.compactReveal", "slide");
+  root.setAttribute("ewe-compact-reveal", mode === "resize" ? "resize" : "slide");
+  root.toggleAttribute("ewe-compact");
+  root.removeAttribute("ewe-reveal");
+}
+
+/** Ctrl Shift S: side by side (Firefox's own split view). A peek goes beside
+ * the page it came from; a tab that is in a pair leaves it; any other tab
+ * gets Firefox's tab picker as its second pane (pick an open tab there, or
+ * type an address). Pinned sites stay whole: Firefox does not split them. */
+function splitView(win) {
+  const g = win.gBrowser;
+  const tab = g.selectedTab;
+  if (lazy.EwePeek.current(win)) {
+    lazy.EwePeek.split(win);
+  } else if (tab.splitview) {
+    tab.splitview.unsplitTabs("keyboard_shortcut");
+  } else if (!tab.pinned) {
+    win.BrowserCommands.addTabSplitView();
+  }
+}
+
+/** The command bar's Shift Enter: what is picked opens beside the page in
+ * view. `open` opens it the usual way (a new tab); when that tab appears it
+ * is paired with the one that was in view. */
+function openBeside(win, open) {
+  const g = win.gBrowser;
+  const page = g.selectedTab;
+  const pair = e => {
+    const tab = e.target;
+    if (page.isConnected && !page.pinned && !page.splitview && !lazy.EwePeek.isPeek(page)) {
+      g.addTabSplitView([page, tab], { insertBefore: page });
+      g.selectedTab = tab;
+    }
+  };
+  g.tabContainer.addEventListener("TabOpen", pair, { once: true });
+  try {
+    open();
+  } finally {
+    // nothing opened (a blank tab took the page): no pair is waiting
+    lazy.setTimeout(() => g.tabContainer.removeEventListener("TabOpen", pair), 0);
+  }
+}
+
+// what the sidebar may ask of the workspace model
+const API = {
+  state: win => wsState(win),
+  activate: (win, id) => activateWs(win, id),
+  tabWs: (win, tab) => tabWs(win, tab),
+  colour: ws => WS_COLORS[ws.color] ?? WS_COLORS.ewellow,
+  newWorkspace: win => newWs(win),
+  toggleCompact: win => toggleCompact(win),
+  splitView: win => splitView(win),
+  openBeside: (win, open) => openBeside(win, open),
+  account: () => core.account,
+  manageAccount: () => manageAccount(),
+};
+
 /* ---------------------------------------------------------------- launcher */
 
 // Firefox's sidebar launcher draws its tool buttons (bookmarks, history, AI
 // chat, …) inside its shadow root, out of reach of ewe.css. ewe's tools live
 // in the bottom bar, so the launcher gets one adopted sheet that hides them.
+// The wrapper takes the sidebar's whole width (Firefox sizes it from its own
+// pinned-tab maths, which left 7 px on one side and 8 on the other).
 const LAUNCHER_CSS = `
   .buttons-wrapper, #sidebar-tools-and-extensions-splitter { display: none !important; }
-  .wrapper { background: transparent !important; }
+  .wrapper { background: transparent !important; width: 100% !important; }
 `;
 
 function styleLauncher(win) {
@@ -471,14 +475,20 @@ function decorate(win) {
   styleLauncher(win);
   addKeys(win);
   try {
-    buildRailHead(win);
+    lazy.EweSidebar.buildSidebar(win, API);
+    wireWorkspaces(win);
   } catch (e) {
-    console.error("ewe: rail head", e);
+    console.error("ewe: sidebar", e);
   }
   try {
-    buildBottomBar(win);
+    lazy.EwePeek.decorate(win);
   } catch (e) {
-    console.error("ewe: bottom bar", e);
+    console.error("ewe: peek", e);
+  }
+  try {
+    lazy.EweDownloads.decorate(win);
+  } catch (e) {
+    console.error("ewe: downloads", e);
   }
 }
 
@@ -521,14 +531,33 @@ export const EweBrowser = {
         defaults.setBoolPref(pref, false);
       }
     }
+    // … and so the command bar does not offer "Manage passwords" (its
+    // about:logins page is that manager)
+    try {
+      const dir = "moz-src:///browser/components/urlbar/";
+      const { QuickActionsLoaderDefault } = ChromeUtils.importESModule(dir + "QuickActionsLoaderDefault.sys.mjs");
+      const { ActionsProviderQuickActions } = ChromeUtils.importESModule(dir + "ActionsProviderQuickActions.sys.mjs");
+      QuickActionsLoaderDefault.ensureLoaded()
+        .then(() => ActionsProviderQuickActions.removeAction("logins"))
+        .catch(e => console.error("ewe: quick actions", e));
+    } catch (e) {
+      console.error("ewe: quick actions", e);
+    }
     ChromeUtils.registerWindowActor("EweSafe", {
       parent: { esModuleURI: "resource://ewe/actors/EweSafeParent.sys.mjs" },
       child: {
-        // the page script (ported from ewe-browser) starts as the document does
         esModuleURI: "resource://ewe/actors/EweSafeChild.sys.mjs",
-        // the event Firefox's own actors use for "document is starting"
-        // (an actor's `observers` only take topics whose subject is a window)
-        events: { DOMDocElementInserted: { capture: true }, DOMContentLoaded: {} },
+        // The page script (ported from ewe-browser) starts in a frame when a
+        // person first presses, types or focuses something there: all it does
+        // is listen to those. Until then a frame has no actor and no script,
+        // so the many frames nobody touches (ads, embeds) cost a page load
+        // nothing. The listeners here sit before the window on an event's
+        // way down, so the script's own, added now, still get this event.
+        events: {
+          pointerdown: { capture: true },
+          keydown: { capture: true },
+          focusin: { capture: true },
+        },
       },
       allFrames: true,
       matches: ["http://*/*", "https://*/*"],
@@ -538,6 +567,20 @@ export const EweBrowser = {
       // from the window global and ignores what the page sends.
       safeForUntrustedWebProcess: true,
     });
+    // Alt-click a link: a peek (the popup view)
+    try {
+      lazy.EwePeek.init();
+    } catch (e) {
+      console.error("ewe: peek", e);
+    }
+    // about:home and about:newtab: ewe's page (a field, the sites you visit)
+    lazy.EweHome.init();
+    // downloads: ewe's panel, and the record the dock reads
+    try {
+      lazy.EweDownloads.init();
+    } catch (e) {
+      console.error("ewe: downloads", e);
+    }
     Services.obs.addObserver(win => decorate(win), "browser-delayed-startup-finished");
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
       if (win.gBrowserInit?.delayedStartupFinished) {

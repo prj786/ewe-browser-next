@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=ewe Web
+GenericName=Web Browser
+Comment=Browse the web, the ewe way
+Exec=ewe-web %u
+Icon=ewe-web
+Terminal=false
+StartupNotify=true
+StartupWMClass=ewe-web
+Categories=Network;WebBrowser;
+Keywords=web;browser;internet;www;
+MimeType=text/html;text/xml;application/xhtml+xml;application/xml;application/pdf;x-scheme-handler/http;x-scheme-handler/https;
+Actions=new-window;new-private-window;
+X-AppImage-Version=@VERSION@
+
+[Desktop Action new-window]
+Name=New window
+Exec=ewe-web --new-window %u
+
+[Desktop Action new-private-window]
+Name=New private window
+Exec=ewe-web --private-window %u

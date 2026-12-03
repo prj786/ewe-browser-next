@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Stands in for Electron's `ipcRenderer` / `contextBridge` in the page code
-// ported from ewe-browser, so that code runs unchanged in ewe Browser: the
+// ported from ewe-browser, so that code runs unchanged in ewe Web: the
 // EweSafe actor puts `__eweIpc` into the sandbox the page code runs in
 // (ewe/chrome/actors/EweSafeChild.sys.mjs) and carries the messages.
 

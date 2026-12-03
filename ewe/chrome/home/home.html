@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- ewe Web's home page (about:home, about:newtab): a search field and the
+   - sites you visit most. EweHome.sys.mjs serves it; home.mjs fills it. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src chrome:; style-src chrome:; img-src page-icon: chrome: data:"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>New tab</title>
+    <link rel="stylesheet" href="chrome://ewe/content/home.css" />
+    <script type="module" src="chrome://ewe/content/home.mjs"></script>
+  </head>
+  <body>
+    <main id="home">
+      <form id="search" role="search" autocomplete="off">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 11a8 8 0 1 0 16 0 8 8 0 1 0-16 0 M21 21l-4.34-4.34" />
+        </svg>
+        <input
+          id="q"
+          type="text"
+          spellcheck="false"
+          autofocus
+          aria-label="Search or enter address"
+          placeholder="Search or enter address"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-controls="suggest"
+          aria-expanded="false"
+        />
+        <ul id="suggest" role="listbox" aria-label="Suggestions" hidden></ul>
+      </form>
+      <section id="sites" aria-label="Most visited" hidden>
+        <ol id="tiles"></ol>
+      </section>
+      <p id="empty" hidden>Sites you visit often will show here.</p>
+    </main>
+  </body>
+</html>

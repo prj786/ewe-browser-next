@@ -7,14 +7,21 @@
  * script's protocol (ewe-browser's SafePageRequest, unchanged) and hands the
  * inline list to the window's EweSafeList. The origin is always the frame's
  * own document principal, read here: whatever the page says is ignored.
- * Safe itself is reached only through ewe-browser-core.
+ * Safe itself is reached only through ewe-web-core.
  */
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   EweBrowser: "resource://ewe/EweBrowser.sys.mjs",
   EweSafeList: "resource://ewe/EweSafeList.sys.mjs",
+  EweSafePrompt: "resource://ewe/EweSafePrompt.sys.mjs",
 });
+
+// Usernames typed on a username-only step (multi-step sign-ins), kept per
+// tab and host for 5 minutes and used only when a later capture has none
+// (ewe-browser's SignupMemory). Never sent to a page.
+const STEP_MS = 5 * 60_000;
+const stepUsernames = new Map(); // `${browserId} ${host}` -> { username, at }
 
 // Firefox's "isolate high-value sites" mode (fission.webContentIsolationStrategy
 // = 2, owner 2026-12-03) learns high-value sites from its own password
@@ -39,9 +46,9 @@ function markHighValue(origin, type) {
   }
 }
 
-// What the page script may do (ewe-browser's SafePageState). Capture
-// (save prompts), cards and addresses come with the next slices.
-const PAGE_STATE = { enabled: true, suggest: true, capture: false, cards: false, addresses: false };
+// What the page script may do (ewe-browser's SafePageState): fill, the list
+// on focus, and captures for the save prompt; cards and addresses next.
+const PAGE_STATE = { enabled: true, suggest: true, capture: true, cards: false, addresses: false };
 
 export const EweSafe = {
   /** the last list opened (tests read it; never logged) */
@@ -126,10 +133,51 @@ export class EweSafeParent extends JSWindowActorParent {
       case "close":
         list()?.close(this);
         return null;
-      default:
-        // submit / username / draft (save prompts) and wallet (cards,
-        // addresses) arrive with the next slices
+      case "username": {
+        const key = `${this.browsingContext.top.browserId} ${new URL(origin).host}`;
+        stepUsernames.set(key, { username: String(req.username ?? "").slice(0, 1024), at: Date.now() });
         return null;
+      }
+      case "submit":
+        await this.#capture(origin, req);
+        return null;
+      default:
+        // draft (generated passwords) and wallet (cards, addresses) arrive
+        // with the next slices
+        return null;
+    }
+  }
+
+  /** A submitted login: the core decides and keeps the password; we show the prompt. */
+  async #capture(origin, req) {
+    const host = new URL(origin).host;
+    // "Never for this site" stores the host as the prompt shows it: no port, no www
+    if (lazy.EweSafePrompt.neverHosts().includes(new URL(origin).hostname.replace(/^www\./, ""))) {
+      return;
+    }
+    let username = String(req.username ?? "");
+    if (!username) {
+      const step = stepUsernames.get(`${this.browsingContext.top.browserId} ${host}`);
+      if (step && Date.now() - step.at < STEP_MS) {
+        username = step.username;
+      }
+    }
+    let prompt;
+    try {
+      prompt = await lazy.EweBrowser.core.request("safe.capture", {
+        origin,
+        kind: req.kind,
+        username,
+        password: String(req.password ?? ""),
+      });
+    } catch {
+      return;
+    }
+    EweSafe.lastPrompt = prompt;
+    const browser = this.browser();
+    const win = browser?.ownerDocument?.defaultView;
+    if (prompt?.promptId && win) {
+      lazy.EweSafePrompt.for(win).show(browser, prompt, origin);
     }
   }
 

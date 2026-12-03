@@ -26,7 +26,7 @@ from marionette import Browser  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPIKE = os.path.expanduser("~/.cache/ewe-browser-next/spike")
-CORE = os.path.join(REPO, "rust/target/release/ewe-browser-core")
+CORE = os.path.join(REPO, "rust/target/release/ewe-web-core")
 
 PAGE = ("data:text/html;charset=utf-8,<title>{t}</title><body style='font:16px sans-serif;"
         "padding:40px;background:{bg}'><h1>{t}</h1><p>A page for the look spike.</p></body>")
@@ -59,7 +59,7 @@ def main():
         with Browser(binary, headless=True, prefs=prefs, env={"EWE_THEME_TOKENS": tokens}) as b:
             t0 = time.time()
             ok = wait(lambda: b.chrome(
-                "return !!document.getElementById('ewe-bottom-bar') && "
+                "return !!document.getElementById('ewe-top') && "
                 "document.documentElement.getAttribute('ewe-variant')"), 30)
             res["decorated"] = ok
             res["decorate_s"] = round(time.time() - t0, 2)
@@ -75,7 +75,7 @@ def main():
                 if (!e) return null; const b = e.getBoundingClientRect();
                 return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; };
               return { rail: r('sidebar-main'), head: r('ewe-rail-head'), page: r('tabbrowser-tabbox'),
-                       bar: r('ewe-bottom-bar'), toolbox: r('navigator-toolbox'),
+                       bar: r('ewe-bottom'), toolbox: r('navigator-toolbox'),
                        surface: getComputedStyle(document.documentElement).getPropertyValue('--surface-base').trim() };""")
             b.screenshot(os.path.join(out, "1-dark.png"))
 

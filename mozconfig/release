@@ -1,0 +1,45 @@
+# The release build: what a person runs. The dev build is optimised but has
+# no profile-guided optimisation (PGO) and no link-time optimisation (LTO),
+# and measured 76 % of stock Firefox on Speedometer (docs/PHASE0.md, G3).
+# This is how Arch builds its firefox package and how Zen builds its
+# releases: build once with instrumentation, run it through Mozilla's
+# training pages, build again with what was learnt. tools/release.sh runs
+# the three steps and adds the step's own lines under this file.
+# @ROOT@ is filled in by the tools.
+ac_add_options --enable-application=browser
+mk_add_options MOZ_OBJDIR=@ROOT@/obj-release
+ac_add_options --prefix=/usr
+ac_add_options --enable-release
+ac_add_options --enable-hardening
+ac_add_options --enable-optimize
+ac_add_options --enable-rust-simd
+ac_add_options --enable-linker=lld
+ac_add_options --disable-install-strip
+ac_add_options --disable-bootstrap
+ac_add_options --with-wasi-sysroot=/usr/share/wasi-sysroot
+ac_add_options --with-ccache=sccache
+
+# ewe Web (see mozconfig/dev for the why of each name)
+ac_add_options --with-branding=browser/branding/ewe
+ac_add_options --with-app-name=ewe-web
+ac_add_options --with-app-basename=ewe-web
+export MOZ_APP_REMOTINGNAME=ewe-web
+# To the web it is Firefox: patches/0001-firefox-in-ua.patch
+ac_add_options --enable-update-channel=release
+ac_add_options --with-distribution-id=org.ewe
+ac_add_options --with-unsigned-addon-scopes=app,system
+ac_add_options --allow-addon-sideload
+ac_add_options --enable-eme=widevine
+
+# system libraries, as Arch does
+ac_add_options --with-system-nspr
+ac_add_options --with-system-nss
+ac_add_options --enable-alsa
+ac_add_options --enable-jack
+
+# pacman updates it; nothing reports crashes to Mozilla. MOZILLA_OFFICIAL is
+# not set, so telemetry upload is not built in. No Google API keys (rule 7).
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
+ac_add_options --disable-tests
+ac_add_options --disable-debug-symbols

@@ -1,6 +1,6 @@
 [package]
-name = "ewe-browser-core"
-description = "ewe Browser's sidecar: theme, Safe, sync, remote, spoken to in JSON lines on stdin/stdout"
+name = "ewe-web-core"
+description = "ewe Web's sidecar: theme, Safe, sync, remote, spoken to in JSON lines on stdin/stdout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 serde_json = "1"
 notify = { version = "8", default-features = false }
+zeroize = "1"
 # Phase 0 spike: a path dependency on the sibling checkout. Phase 2 turns it
 # into a git dependency on github.com/prj786/ewe-safe.
 safe-client = { path = "../../../../ewe-safe/crates/client" }
