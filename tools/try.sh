@@ -11,4 +11,7 @@ bin=$ROOT/obj-dev/dist/bin
 install -m755 "$REPO/rust/target/release/ewe-browser-core" "$bin/ewe-browser-core"
 profile=$ROOT/try-profile
 mkdir -p "$profile"
-exec "$bin/ewe-browser-next" --no-remote --profile "$profile" "$@"
+# -purgecaches: the profile's script cache keeps compiled chrome modules until
+# the build ID changes, so a new ewe/chrome with the same build would run the
+# old JavaScript under the new CSS (seen 2026-12-03: the old sidebar, unstyled).
+exec "$bin/ewe-browser-next" --no-remote --profile "$profile" -purgecaches "$@"
