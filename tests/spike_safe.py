@@ -92,8 +92,6 @@ def main():
     fake_safe(sock, logins)
     prefs = {
         "ewe.core.path": os.path.join(REPO, "rust/target/release/ewe-browser-core"),
-        # Phase 0 only: the content sandbox may read the actor modules from the repo
-        "security.sandbox.content.read_path_whitelist": os.path.join(REPO, "ewe/chrome") + "/",
     }
     res = {}
     with Browser(binary, headless=True, prefs=prefs, env={"EWE_SAFE_SOCKET": sock}) as b:
