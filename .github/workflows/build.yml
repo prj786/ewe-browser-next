@@ -1,4 +1,4 @@
-# G5 (RFC-013): can a free GitHub runner build ewe Browser? One job, the CI
+# G5 (RFC-013): can a free GitHub runner build ewe Web? One job, the CI
 # flavour (no PGO, no debug symbols), inside the same Arch image as local
 # builds. Manual for now; Phase 1 adds the package and the release.
 name: build
@@ -56,6 +56,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: ewe-browser-next-linux-x86_64
-          path: .build/obj-ci/dist/ewe-browser-next-*.tar.*
+          name: ewe-web-linux-x86_64
+          path: .build/obj-ci/dist/ewe-web-*.tar.*
           retention-days: 7

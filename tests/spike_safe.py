@@ -1,7 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-"""Phase 0 Safe spike (RFC-013 §6.7): page actor → parent → ewe-browser-core
+"""Phase 0 Safe spike (RFC-013 §6.7): page actor → parent → ewe-web-core
 → Safe, with a fake Safe daemon (never the owner's).
 
     python3 tests/spike_safe.py <browser binary>
@@ -93,7 +93,7 @@ def main():
     ]
     fake_safe(sock, logins)
     prefs = {
-        "ewe.core.path": os.path.join(REPO, "rust/target/release/ewe-browser-core"),
+        "ewe.core.path": os.path.join(REPO, "rust/target/release/ewe-web-core"),
     }
     res = {}
     with Browser(binary, headless=True, prefs=prefs, env={"EWE_SAFE_SOCKET": sock}) as b:

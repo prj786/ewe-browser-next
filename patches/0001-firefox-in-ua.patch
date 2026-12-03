@@ -1,0 +1,22 @@
+To the web, ewe Web is Firefox.
+
+With its own app name the user agent ended in "ewe-browser-next/161.0.1" and
+had no "Firefox/161.0" in it, so sites that look for Firefox took it for an
+unknown or older browser, and addons.mozilla.org offered "Download Firefox"
+instead of "Add". With this the user agent is Firefox's own, to the letter.
+
+MOZ_APP_UA_NAME can be set by a project's moz.configure only (not by a
+mozconfig), so its default changes here. The same change as LibreWolf's
+firefox-in-ua.patch, which Zen carries too.
+
+--- a/toolkit/moz.configure
++++ b/toolkit/moz.configure
+@@ -26,7 +26,7 @@
+ 
+ project_flag(
+     env="MOZ_APP_UA_NAME",
+-    default="",
++    default="Firefox",
+     nargs=1,
+     help="Application name in the User Agent string",
+ )

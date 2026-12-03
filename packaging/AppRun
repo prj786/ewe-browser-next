@@ -1,0 +1,6 @@
+#!/bin/sh
+# ewe Web, from its AppImage's tree (eep runs it unpacked, with APPDIR set).
+# The browser is a Firefox app folder: it finds its own files beside its
+# binary, and ewe's chrome beside them (ewe-chrome, ewe.cfg).
+here=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+exec "$here/usr/lib/ewe-web/ewe-web" "$@"

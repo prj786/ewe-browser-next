@@ -62,6 +62,10 @@ class Browser:
                 f.write(pref_line(k, v))
         # chrome-context scripts need the explicit opt-in (test profiles only)
         self.env = dict(os.environ, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1", **(env or {}))
+        # nobody is signed in to ewe unless a test says who: the sidecar reads
+        # this instead of the person's own ~/.config/ewe/cloud.json, so no
+        # test shows (or shoots) a real name
+        self.env.setdefault("EWE_ACCOUNT_FILE", os.path.join(self.profile, "no-ewe-account.json"))
         self.args = list(args)
         self.proc = None
         self.sock = None
@@ -73,7 +77,11 @@ class Browser:
                f"--window-size={self.size[0]},{self.size[1]}", *self.args]
         if self.headless:
             cmd.insert(1, "--headless")
-        self.proc = subprocess.Popen(cmd, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        # EWE_TEST_LOG=<file>: the browser's own output (with the pref
+        # devtools.console.stdout.chrome, its console too) goes there
+        log = os.environ.get("EWE_TEST_LOG")
+        out = open(log, "ab") if log else subprocess.DEVNULL
+        self.proc = subprocess.Popen(cmd, env=self.env, stdout=out, stderr=out if log else subprocess.PIPE)
         deadline = time.time() + 90
         while True:
             try:

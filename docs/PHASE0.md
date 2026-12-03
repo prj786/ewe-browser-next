@@ -216,6 +216,12 @@ unknown ops. `cargo test`: 8 passed (theme, Safe site matching incl. https-never
   call, so the chrome code works either way. A tab sharing the camera, mic or
   screen is never hidden (Firefox's rule) — it stays visible across a
   workspace switch.
+- **Stale chrome after an update (2026-12-03).** The profile's script cache
+  (`startupCache/scriptCache.bin`) keeps compiled chrome modules until the
+  build ID changes. New `ewe/chrome` on the same build ran the old
+  JavaScript under the new CSS (the owner saw the old sidebar, unstyled).
+  `tools/try.sh` now launches with `-purgecaches`; the package must never
+  ship chrome changes without a new build ID (or must purge on upgrade).
 - **Where the profile lives.** Today's `~/.config/ewe-browser` is the Electron
   build's, and two of its files are contracts read by other parts of ewe:
   `downloads.json` (the dock) and `sync/status.json` (ewe Sync). Proposal:

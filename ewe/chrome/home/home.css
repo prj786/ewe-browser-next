@@ -1,0 +1,270 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* ewe Web's home page. Every colour, size and duration is an ewe token: the
+ * live ones, --ewe-*, from the sheet EwePages.sys.mjs generates for
+ * Firefox's own pages (about:home is one), so the page changes with the
+ * theme like the window around it. Until that sheet is there (the first
+ * moments of a start), the page is the system's canvas, never white on dark.
+ *
+ * The page is the App shell's pane (surface-raised). On it: ewe's Text
+ * field, large, and the sites as the launcher's tiles — a quiet square with
+ * the site's icon, its name under it. What floats (the suggestions) is the
+ * browser's one floating grammar: surface-overlay, a hairline, the float
+ * shadow, radius rounded, rows on hover in glass-hover. */
+
+:root {
+  color-scheme: light dark;
+  height: 100%;
+  background: var(--ewe-surface-raised, Canvas);
+  color: var(--ewe-text-primary, CanvasText);
+  font-family: var(--ewe-font-sans, sans-serif);
+  font-size: var(--ewe-font-size-md);
+  line-height: var(--ewe-line-height-md);
+  -moz-user-select: none;
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  display: grid;
+}
+
+#home {
+  /* the field and the sites, a little above the middle of the page */
+  align-self: center;
+  justify-self: center;
+  box-sizing: border-box;
+  width: min(var(--ewe-panel-lg), 100%);
+  padding: var(--ewe-space-lg) var(--ewe-space-md) calc(var(--ewe-space-xl) + var(--ewe-space-lg));
+  display: flex;
+  flex-direction: column;
+  gap: var(--ewe-space-lg);
+}
+
+/* ── the search field: ewe's Text field, lg ───────────────────────────── */
+
+#search {
+  position: relative;
+  margin: 0;
+}
+#search[hidden] {
+  display: none;
+}
+
+#search .glyph {
+  position: absolute;
+  inset-inline-start: var(--ewe-space-md);
+  top: 50%;
+  width: var(--ewe-icon-lg);
+  height: var(--ewe-icon-lg);
+  translate: 0 -50%;
+  fill: none;
+  stroke: var(--ewe-text-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+#q {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ewe-control-2xl);
+  margin: 0;
+  padding-block: 0;
+  padding-inline: calc(var(--ewe-space-md) + var(--ewe-icon-lg) + var(--ewe-space-s)) var(--ewe-space-md);
+  border: var(--ewe-border-width-1) solid var(--ewe-border-subtle);
+  border-radius: var(--ewe-rounded);
+  background: var(--ewe-surface-sunken);
+  color: var(--ewe-text-primary);
+  font: inherit;
+  font-size: var(--ewe-font-size-lg);
+  outline: none;
+  -moz-user-select: text;
+  transition: border-color var(--ewe-dur-fast) var(--ewe-ease-out);
+}
+#q::placeholder {
+  color: var(--ewe-text-muted);
+  opacity: 1;
+}
+#q:hover {
+  border-color: var(--ewe-border-strong);
+}
+#q:focus {
+  border-color: var(--ewe-focus-ring);
+}
+
+/* the suggestions: they float under the field */
+#suggest {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + var(--ewe-space-xs));
+  z-index: 1;
+  margin: 0;
+  padding: var(--ewe-space-xs);
+  list-style: none;
+  border-radius: var(--ewe-rounded);
+  background: var(--ewe-surface-overlay);
+  box-shadow: 0 0 0 var(--ewe-border-width-1) var(--ewe-glass-border), var(--ewe-shadow-float);
+  animation: ewe-in var(--ewe-dur-base) var(--ewe-ease-out);
+}
+#suggest[hidden] {
+  display: none;
+}
+#suggest li {
+  display: flex;
+  align-items: center;
+  gap: var(--ewe-space-s);
+  min-height: var(--ewe-control-lg);
+  padding: 0 var(--ewe-space-s);
+  border-radius: var(--ewe-primary);
+  cursor: default;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#suggest li .glyph {
+  position: static;
+  flex: none;
+  width: var(--ewe-icon-md);
+  height: var(--ewe-icon-md);
+  translate: none;
+}
+#suggest li:hover,
+#suggest li[aria-selected="true"] {
+  background: var(--ewe-glass-hover);
+}
+#suggest li .typed {
+  color: var(--ewe-text-muted);
+}
+
+@keyframes ewe-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* ── the sites: four across, two rows at most ─────────────────────────── */
+
+#sites[hidden],
+#empty[hidden] {
+  display: none;
+}
+
+#tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--ewe-space-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+}
+
+.tile a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ewe-space-s);
+  padding: var(--ewe-space-s) var(--ewe-space-xs);
+  border-radius: var(--ewe-rounded);
+  color: var(--ewe-text-secondary);
+  text-decoration: none;
+  outline: none;
+  transition: background-color var(--ewe-dur-fast) var(--ewe-ease-out), color var(--ewe-dur-fast) var(--ewe-ease-out);
+}
+.tile a:hover {
+  background: var(--ewe-glass-hover);
+  color: var(--ewe-text-primary);
+}
+.tile a:active {
+  background: var(--ewe-glass-pressed);
+}
+.tile a:focus-visible {
+  box-shadow: 0 0 0 var(--ewe-focus-width) var(--ewe-focus-ring);
+}
+
+/* the site's icon on a quiet square: raised, like the site grid's tiles */
+.tile .icon {
+  display: grid;
+  place-items: center;
+  width: var(--ewe-control-2xl);
+  height: var(--ewe-control-2xl);
+  border-radius: var(--ewe-rounded);
+  background: var(--ewe-surface-selected);
+  box-shadow: 0 0 0 var(--ewe-border-width-1) var(--ewe-glass-border), var(--ewe-shadow-sm);
+}
+.tile .icon img {
+  width: var(--ewe-icon-xl);
+  height: var(--ewe-icon-xl);
+  /* a site with no icon gets Firefox's globe, drawn in the text colour */
+  -moz-context-properties: fill;
+  fill: var(--ewe-text-secondary);
+}
+
+.tile .name {
+  max-width: 100%;
+  font-size: var(--ewe-font-size-s);
+  line-height: var(--ewe-line-height-s);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* remove: the small ghost button on the tile's corner, with the pointer */
+.tile .remove {
+  appearance: none;
+  position: absolute;
+  top: var(--ewe-space-xxs);
+  inset-inline-end: var(--ewe-space-xxs);
+  display: grid;
+  place-items: center;
+  width: var(--ewe-control-sm);
+  height: var(--ewe-control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ewe-fully-rounded);
+  background: transparent;
+  color: var(--ewe-text-muted);
+  opacity: 0;
+  transition: opacity var(--ewe-dur-fast) var(--ewe-ease-out), background-color var(--ewe-dur-fast) var(--ewe-ease-out);
+}
+.tile:hover .remove,
+.tile .remove:focus-visible {
+  opacity: 1;
+}
+.tile .remove:hover {
+  background: var(--ewe-glass-pressed);
+  color: var(--ewe-text-primary);
+}
+.tile .remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--ewe-focus-width) var(--ewe-focus-ring);
+}
+.tile .remove svg {
+  width: var(--ewe-icon-sm);
+  height: var(--ewe-icon-sm);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#empty {
+  margin: 0;
+  color: var(--ewe-text-muted);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #suggest {
+    animation: none;
+  }
+}

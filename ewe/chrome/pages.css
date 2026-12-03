@@ -1,0 +1,98 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Firefox's own pages, the ewe way (registered by EwePages.sys.mjs as a user
+ * style sheet; the colours and sizes themselves come from the sheet that
+ * module generates, as --ewe-* and as Firefox's own design tokens).
+ *
+ * 1. Every one of Firefox's pages, and the panels beside the sidebar
+ *    (History, Bookmarks): ewe's type.
+ * 2. Settings: what ewe Web does not have is not offered.
+ *
+ * Ids are Firefox 161's (browser/components/preferences): check them on
+ * every rebase (tests/pages.py fails when one is gone). */
+
+/* 1. ewe's type on Firefox's pages (never about:blank, about:srcdoc or
+ *    reader view: the same scope as the generated sheet) */
+@-moz-document regexp("about:(?!blank|srcdoc|reader).*"), url-prefix("chrome://browser/content/sidebar/") {
+  :root,
+  body {
+    font-family: var(--ewe-font-sans, sans-serif) !important;
+  }
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--ewe-font-mono, monospace) !important;
+  }
+  /* the side list of a page (Settings, Add-ons): the design system's nav —
+     quiet on hover, the selected row a solid surface with primary text, never
+     a pill of accent. These tokens live on the list's own elements. */
+  moz-page-nav,
+  moz-page-nav-button {
+    --page-nav-button-background-color-hover: var(--ewe-glass-hover) !important;
+    --page-nav-button-background-color-active: var(--ewe-glass-pressed) !important;
+    --page-nav-button-background-color-selected: var(--ewe-surface-selected) !important;
+    --page-nav-button-text-color: var(--ewe-text-secondary) !important;
+    --page-nav-button-text-color-hover: var(--ewe-text-primary) !important;
+    --page-nav-button-text-color-active: var(--ewe-text-primary) !important;
+    --page-nav-button-text-color-selected: var(--ewe-text-primary) !important;
+    --page-nav-button-border-radius: var(--ewe-primary) !important;
+    --page-nav-button-border-radius-focused: var(--ewe-primary) !important;
+    --page-nav-button-padding: var(--ewe-space-s) calc(var(--ewe-space-s) + var(--ewe-space-xs)) !important;
+    --page-nav-hr-background-color: var(--ewe-border-subtle) !important;
+  }
+}
+
+/* the split view's tab picker (about:opentabs) paints a purple wash of its
+   own: it is a pane like the page beside it */
+@-moz-document url-prefix("about:opentabs") {
+  :root {
+    background: var(--ewe-surface-raised) !important;
+  }
+}
+
+/* 2. Settings */
+@-moz-document url-prefix("about:preferences"), url-prefix("about:settings") {
+  /* ewe's policies file only switches Mozilla's services off: nobody
+     "manages" this browser */
+  #policies-container-content,
+  /* Mozilla's help site and its feedback board are Firefox's */
+  #helpButton,
+  setting-group[groupid="support"],
+  /* "ewe Web recommends some security improvements": it would warn about
+     ewe's own defaults (no Google Safe Browsing: rule 7) */
+  setting-group[groupid="securityPrivacyStatus"],
+  setting-group[groupid="securityPrivacyWarnings"],
+  /* Mozilla's account and sync are not offered: the account is ewe's, shown
+     by EwePages (#ewe-account-card), managed in ewe Sync; the default browser
+     is set in ewe Settings → Default apps */
+  setting-group[groupid="accountDisabled"],
+  setting-group[groupid="account"],
+  setting-group[groupid="sync"],
+  setting-group[groupid="referrals"],
+  setting-group[groupid="defaultBrowserSync"],
+  setting-group[groupid="defaultBrowserHome"],
+  /* passwords, cards and addresses are Safe's (decision 40) */
+  #category-passwords-autofill,
+  setting-group[groupid="passwords"],
+  setting-group[groupid="payments"],
+  setting-group[groupid="addresses"],
+  setting-group[groupid="personalInfo"],
+  /* ewe themes the browser (ewe Settings → Appearance); sizes are ewe's */
+  setting-group[groupid="browserTheme"],
+  setting-group[groupid="windowDensity"],
+  /* the layout is ewe's: tabs are in the sidebar */
+  setting-group[groupid="browserLayout"],
+  /* off in this build: Mozilla's recommendations, its data collection */
+  setting-group[groupid="recommendations"],
+  setting-group[groupid="dataCollection"],
+  /* the home page is ewe's (EweHome.sys.mjs): of Firefox's "Home content"
+     only Web Search and Shortcuts mean something there (the field and the
+     sites); stories, widgets, weather, wallpapers and the rest do not */
+  setting-group[groupid="home"] setting-control:not(#setting-control-webSearch, #setting-control-shortcuts),
+  #setting-control-shortcutsRows {
+    display: none !important;
+  }
+}

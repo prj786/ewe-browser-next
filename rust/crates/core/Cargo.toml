@@ -1,6 +1,6 @@
 [package]
-name = "ewe-browser-core"
-description = "ewe Browser's sidecar: theme, Safe, sync, remote, spoken to in JSON lines on stdin/stdout"
+name = "ewe-web-core"
+description = "ewe Web's sidecar: theme, Safe, sync, remote, spoken to in JSON lines on stdin/stdout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

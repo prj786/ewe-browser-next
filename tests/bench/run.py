@@ -35,7 +35,7 @@ import server  # noqa: E402
 CACHE = os.path.expanduser("~/.cache/ewe-browser-next")
 FF = f"{CACHE}/stock/firefox-root/usr/lib/firefox/firefox"
 CR = f"{CACHE}/stock/chromium-root/usr/lib/chromium/chromium"
-GK = f"{CACHE}/obj-dev/dist/bin/ewe-browser-next"
+GK = f"{CACHE}/obj-dev/dist/bin/ewe-web"
 EL = "/usr/lib/ewe-browser/ewe-browser"
 
 FF_PREFS = {
