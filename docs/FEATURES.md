@@ -137,7 +137,7 @@ absolute path), `ewe-web-core` beside the binary, everything stripped of
 debug symbols, an AppDir around it (`packaging/AppRun`,
 `packaging/ewe-web.desktop`, the icons), and AppImage's own type2 runtime
 (release 20251108, its sha256 pinned) in front of a zstd squashfs. And the
-card, `ewe Web.eep`: the release's address, `repo = "prj786/ewe-web"` (eep
+card, `ewe-web.eep`: the release's address, `repo = "prj786/ewe-web"` (eep
 asks GitHub's newest release for updates), the file's sha256 and size, the
 icon. A release is a tag `v<VERSION>` with the AppImage, the card and
 `SHA256SUMS` attached.
