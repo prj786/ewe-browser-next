@@ -3,16 +3,17 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Safe, parent side (RFC-013 §6.7). The origin is the frame's own document
- * principal, read here in the parent: whatever the page claims is ignored.
- * Asks ewe-browser-core for the logins that fit (summaries, never secrets)
- * and keeps them for the list the window draws. Phase 0 keeps the last offer
- * for tests (`EweSafe.lastOffer`).
+ * Safe, parent side (RFC-013 §6.7). One per http(s) frame. Answers the page
+ * script's protocol (ewe-browser's SafePageRequest, unchanged) and hands the
+ * inline list to the window's EweSafeList. The origin is always the frame's
+ * own document principal, read here: whatever the page says is ignored.
+ * Safe itself is reached only through ewe-browser-core.
  */
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   EweBrowser: "resource://ewe/EweBrowser.sys.mjs",
+  EweSafeList: "resource://ewe/EweSafeList.sys.mjs",
 });
 
 // Firefox's "isolate high-value sites" mode (fission.webContentIsolationStrategy
@@ -38,7 +39,12 @@ function markHighValue(origin, type) {
   }
 }
 
+// What the page script may do (ewe-browser's SafePageState). Capture
+// (save prompts), cards and addresses come with the next slices.
+const PAGE_STATE = { enabled: true, suggest: true, capture: false, cards: false, addresses: false };
+
 export const EweSafe = {
+  /** the last list opened (tests read it; never logged) */
   lastOffer: null,
   highValueCount: 0,
 
@@ -55,34 +61,84 @@ export const EweSafe = {
     this.highValueCount = n;
     return n;
   },
+
+  markHighValue,
 };
 
 export class EweSafeParent extends JSWindowActorParent {
+  /** The frame's origin right now, or null when it is not an http(s) page. */
+  origin() {
+    try {
+      const principal = this.manager.documentPrincipal;
+      if (principal && (principal.schemeIs("http") || principal.schemeIs("https"))) {
+        return principal.originNoSuffix;
+      }
+    } catch {}
+    return null;
+  }
+
+  /** The <browser> this frame lives in (its window: ownerDocument.defaultView;
+   * `ownerGlobal` is undefined here in Firefox 161). */
+  browser() {
+    return this.browsingContext?.top?.embedderElement ?? null;
+  }
+
   async receiveMessage(msg) {
-    if (msg.name !== "EweSafe:Logins") {
+    const origin = this.origin();
+    if (!origin) {
       return null;
     }
-    const principal = this.manager.documentPrincipal;
-    if (!principal || !(principal.schemeIs("http") || principal.schemeIs("https"))) {
-      return { count: 0 };
+    if (msg.name === "ewe:safe-passkey") {
+      return { native: true }; // passkeys: next slice (S3); the page keeps its own WebAuthn
     }
-    const origin = principal.originNoSuffix;
-    // a real click into a login field: this site is about to be logged in to
-    markHighValue(origin, "highValueIsLoggedIn");
-    let result;
-    try {
-      result = await lazy.EweBrowser.core.request("safe.logins", { origin });
-    } catch (e) {
-      result = { ok: false, error: String(e.message || e), logins: [] };
+    if (msg.name !== "ewe:safe-page") {
+      return null;
     }
-    EweSafe.lastOffer = {
-      origin,
-      field: msg.data?.kind,
-      ok: !!result.ok,
-      error: result.error ?? null,
-      logins: result.logins ?? [],
-      userContextId: this.manager.browsingContext?.originAttributes?.userContextId ?? 0,
+    const req = msg.data ?? {};
+    const list = () => {
+      const win = this.browser()?.ownerDocument?.defaultView;
+      return win ? lazy.EweSafeList.for(win) : null;
     };
-    return { count: EweSafe.lastOffer.logins.length };
+    switch (req.op) {
+      case "state":
+        return PAGE_STATE;
+      case "open":
+        if (req.trigger === "click" || req.trigger === "key") {
+          markHighValue(origin, "highValueIsLoggedIn"); // a sign-in is starting here
+        }
+        await list()?.open(this, origin, req);
+        return null;
+      case "move":
+        list()?.move(this, req.rect ?? null);
+        return null;
+      case "key":
+        list()?.key(this, req.key);
+        return null;
+      case "filter":
+        list()?.filter(this, String(req.text ?? ""));
+        return null;
+      case "blur":
+        list()?.blur(this);
+        return null;
+      case "focus":
+        list()?.focus(this);
+        return null;
+      case "close":
+        list()?.close(this);
+        return null;
+      default:
+        // submit / username / draft (save prompts) and wallet (cards,
+        // addresses) arrive with the next slices
+        return null;
+    }
+  }
+
+  didDestroy() {
+    try {
+      const win = this.browser()?.ownerDocument?.defaultView;
+      if (win) {
+        lazy.EweSafeList.for(win).forget(this);
+      }
+    } catch {}
   }
 }

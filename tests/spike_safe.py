@@ -38,7 +38,9 @@ def fake_safe(path, logins):
         for line in f:
             req = json.loads(line)
             CALLS.append({"verb": req.get("verb"), "args": req.get("args")})
-            if req.get("verb") == "list":
+            if req.get("verb") == "status":
+                rep = {"v": 1, "id": req["id"], "ok": True, "set_up": True, "locked": False}
+            elif req.get("verb") == "list":
                 rep = {"v": 1, "id": req["id"], "ok": True, "items": logins}
             else:
                 rep = {"v": 1, "id": req["id"], "ok": False, "error": "bad-request"}
@@ -112,8 +114,14 @@ def main():
         res["top_remote_type"] = b.chrome("return gBrowser.selectedBrowser.remoteType;")
 
         def click(css):
-            el = b.send("WebDriver:FindElement", {"using": "css selector", "value": css})
-            b.send("WebDriver:ElementClick", {"id": list(el.values())[0] if isinstance(el, dict) else el})
+            # a real press (pointer actions): the page script opens the list
+            # only after a real pointerdown or Tab, never on script focus
+            ref = b.send("WebDriver:FindElement", {"using": "css selector", "value": css})
+            b.send("WebDriver:PerformActions", {"actions": [{"type": "pointer", "id": "mouse",
+                "parameters": {"pointerType": "mouse"}, "actions": [
+                    {"type": "pointerMove", "origin": ref, "x": 0, "y": 0},
+                    {"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}]}]})
+            b.send("WebDriver:ReleaseActions", {})
 
         def offer():
             return b.chrome("""return ChromeUtils.importESModule('resource://ewe/actors/EweSafeParent.sys.mjs').EweSafe.lastOffer;""")

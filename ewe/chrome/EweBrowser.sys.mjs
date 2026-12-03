@@ -430,6 +430,32 @@ function styleLauncher(win) {
   root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
 }
 
+/* ---------------------------------------------------------------- keys */
+
+// Ctrl+Shift+L: Safe's list for the focused field (or the page's first
+// login field), as in ewe-browser. A <key> in the window's keyset, so it
+// works while the page has focus.
+function openSafe(win) {
+  const bc =
+    Services.focus.focusedContentBrowsingContext ?? win.gBrowser.selectedBrowser.browsingContext;
+  try {
+    bc?.currentWindowGlobal?.getActor("EweSafe").sendAsyncMessage("EweSafe:Open", { op: "key" });
+  } catch {
+    // not an http(s) page: no Safe here
+  }
+}
+
+function addKeys(win) {
+  const doc = win.document;
+  const keyset = doc.getElementById("mainKeyset");
+  const key = doc.createXULElement("key");
+  key.id = "ewe-key-safe";
+  key.setAttribute("modifiers", "accel,shift");
+  key.setAttribute("key", "L");
+  key.addEventListener("command", () => openSafe(win));
+  keyset.append(key);
+}
+
 /* ---------------------------------------------------------------- windows */
 
 function decorate(win) {
@@ -443,6 +469,7 @@ function decorate(win) {
   win.windowUtils.loadSheetUsingURIString(SHEET, win.windowUtils.AUTHOR_SHEET);
   applyTheme(win);
   styleLauncher(win);
+  addKeys(win);
   try {
     buildRailHead(win);
   } catch (e) {
@@ -497,13 +524,11 @@ export const EweBrowser = {
     ChromeUtils.registerWindowActor("EweSafe", {
       parent: { esModuleURI: "resource://ewe/actors/EweSafeParent.sys.mjs" },
       child: {
+        // the page script (ported from ewe-browser) starts as the document does
         esModuleURI: "resource://ewe/actors/EweSafeChild.sys.mjs",
-        events: {
-          focusin: { capture: true },
-          pointerdown: { capture: true, mozSystemGroup: true },
-          mousedown: { capture: true, mozSystemGroup: true },
-          keydown: { capture: true, mozSystemGroup: true },
-        },
+        // the event Firefox's own actors use for "document is starting"
+        // (an actor's `observers` only take topics whose subject is a window)
+        events: { DOMDocElementInserted: { capture: true }, DOMContentLoaded: {} },
       },
       allFrames: true,
       matches: ["http://*/*", "https://*/*"],

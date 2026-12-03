@@ -4,70 +4,106 @@
 
 /**
  * Safe, page side (RFC-013 §6.7). Runs in the content process for every
- * http(s) frame. Phase 0: notices a trusted focus on a login field and asks
- * the parent which logins fit; the parent decides the origin and keeps the
- * answer (the page never sees it). Phase 4 ports ewe-browser's form
- * detection (preload/safe/forms.ts, wallet.ts, typed.ts) here unchanged.
+ * http(s) frame and starts the Safe page script — ewe-browser's
+ * preload/safe, ported unchanged (ewe/page, bundled to page/safe-page.js) —
+ * in a sandbox that sees the page through Xrays, the way Firefox runs
+ * extension content scripts (and the way Electron's isolated world did).
+ *
+ * The page script speaks the same protocol as in Electron: `__eweIpc.invoke`
+ * becomes a query to EweSafeParent, and the parent's messages come back as
+ * `__eweIpc.on` events. Nothing here decides anything: the parent does.
  */
 
-function isLoginField(el) {
-  if (el?.localName !== "input" || el.disabled || el.readOnly) {
-    return false;
-  }
-  const type = (el.type || "text").toLowerCase();
-  if (type === "password") {
-    return true;
-  }
-  const ac = (el.autocomplete || "").toLowerCase();
-  if (/\b(username|email|webauthn)\b/.test(ac)) {
-    return true;
-  }
-  return (type === "email" || type === "text") && !!el.form?.querySelector("input[type=password]");
-}
-
-// A script's .focus() also fires a trusted focusin in Gecko, so isTrusted is
-// not enough: like ewe-browser (decision 37), the list opens only when a real
-// pointer press on the field (or its label) or a real Tab came first, within
-// a second.
-const USER_GESTURE_MS = 1000;
+const PAGE_SCRIPT = "resource://ewe/page/safe-page.js";
+const QUERIES = new Set(["ewe:safe-page", "ewe:safe-passkey"]);
 
 export class EweSafeChild extends JSWindowActorChild {
-  lastPointer = { at: 0, target: null };
-  lastTab = 0;
+  #sandbox = null;
+  #listeners = new Map();
 
-  handleEvent(event) {
-    if (!event.isTrusted) {
+  handleEvent() {
+    // DOMDocElementInserted, or DOMContentLoaded if that one came too late
+    this.#inject();
+  }
+
+  #inject() {
+    if (this.#sandbox) {
       return;
     }
-    if (event.type === "pointerdown" || event.type === "mousedown") {
-      this.lastPointer = { at: Date.now(), target: event.composedTarget ?? event.target };
+    const win = this.contentWindow;
+    const protocol = win?.location?.protocol;
+    if (protocol !== "http:" && protocol !== "https:") {
       return;
     }
-    if (event.type === "keydown") {
-      if (event.key === "Tab") {
-        this.lastTab = Date.now();
+    const sb = Cu.Sandbox(win.document.nodePrincipal, {
+      sandboxPrototype: win,
+      wantXrays: true,
+      sameZoneAs: win,
+      sandboxName: "ewe Safe page script",
+    });
+    this.#sandbox = sb;
+    const ipc = Cu.createObjectIn(sb, { defineAs: "__eweIpc" });
+    Cu.exportFunction((channel, data) => this.#invoke(sb, channel, data), ipc, {
+      defineAs: "invoke",
+    });
+    Cu.exportFunction(
+      (channel, listener) => {
+        const list = this.#listeners.get(channel) ?? [];
+        list.push(listener);
+        this.#listeners.set(channel, list);
+      },
+      ipc,
+      { defineAs: "on" }
+    );
+    // passkeys run in the page's own world: next slice (S3)
+    Cu.exportFunction(() => {}, ipc, { defineAs: "mainWorld" });
+    try {
+      Services.scriptloader.loadSubScript(PAGE_SCRIPT, sb);
+    } catch (e) {
+      console.error("ewe Safe: page script", e);
+    }
+  }
+
+  #invoke(sb, channel, data) {
+    return new sb.Promise((resolve, reject) => {
+      if (!QUERIES.has(channel)) {
+        reject(new sb.Error("unknown channel"));
+        return;
+      }
+      // plain data only crosses: the page script's objects never reach the parent
+      const plain = data === undefined ? null : JSON.parse(JSON.stringify(data));
+      this.sendQuery(channel, plain).then(
+        reply => resolve(Cu.cloneInto(reply ?? null, sb)),
+        e => reject(new sb.Error(String(e?.message ?? e)))
+      );
+    });
+  }
+
+  receiveMessage(msg) {
+    if (msg.name === "EweSafe:Open") {
+      this.#inject();
+      try {
+        this.#sandbox?.__eweSafeOpen?.(msg.data?.op ?? "key");
+      } catch (e) {
+        console.error("ewe Safe: open", e);
       }
       return;
     }
-    if (event.type !== "focusin") {
-      return;
+    const sb = this.#sandbox;
+    for (const listener of this.#listeners.get(msg.name) ?? []) {
+      try {
+        listener(null, Cu.cloneInto(msg.data ?? null, sb));
+      } catch (e) {
+        console.error("ewe Safe: listener", e);
+      }
     }
-    const field = event.composedTarget ?? event.target;
-    if (!isLoginField(field)) {
-      return;
+  }
+
+  didDestroy() {
+    if (this.#sandbox) {
+      Cu.nukeSandbox(this.#sandbox);
+      this.#sandbox = null;
     }
-    const now = Date.now();
-    const p = this.lastPointer;
-    const pointed =
-      now - p.at < USER_GESTURE_MS &&
-      (p.target === field || (p.target?.localName === "label" && p.target.control === field));
-    if (!pointed && now - this.lastTab >= USER_GESTURE_MS) {
-      return;
-    }
-    this.sendQuery("EweSafe:Logins", { kind: field.type === "password" ? "password" : "username" })
-      .then(r => {
-        this.lastCount = r?.count ?? 0;
-      })
-      .catch(() => {});
+    this.#listeners.clear();
   }
 }

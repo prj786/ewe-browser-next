@@ -4,3 +4,4 @@
 *.log
 tests/sites.local.json
 __pycache__/
+ewe/chrome/page/

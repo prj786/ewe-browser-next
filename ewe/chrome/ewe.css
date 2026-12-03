@@ -311,3 +311,56 @@ sidebar-main {
   background: var(--surface-raised);
   color: var(--accent-text);
 }
+
+/* 2f. Safe's inline list (EweSafeList.sys.mjs): a panel that never takes focus */
+#ewe-safe-list {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  --panel-padding: 0;
+  --panel-background: transparent;
+  --panel-border-color: transparent;
+}
+.ewe-safe-list {
+  display: flex;
+  flex-direction: column;
+  max-width: 420px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: var(--space-xs);
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--rounded);
+  box-shadow: var(--shadow-float);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+}
+.ewe-safe-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--control-lg);
+  padding: var(--space-xs) var(--space-s);
+  border-radius: var(--secondary);
+}
+.ewe-safe-row:not(.note):hover,
+.ewe-safe-row[selected] {
+  background: var(--surface-hover);
+}
+.ewe-safe-row .user {
+  color: var(--text-muted);
+  font-size: var(--font-size-s);
+}
+.ewe-safe-row.app,
+.ewe-safe-row.unlock {
+  color: var(--accent-text);
+}
+.ewe-safe-row.login + .ewe-safe-row.app {
+  margin-top: var(--space-xs);
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0 0 var(--secondary) var(--secondary);
+}
+.ewe-safe-row.note {
+  color: var(--text-muted);
+}

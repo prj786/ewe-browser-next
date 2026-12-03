@@ -9,6 +9,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../.." && pwd)
 app=${1:?usage: install.sh <firefox app dir>}
 [ -x "$app/firefox" ] || [ -x "$app/ewe-browser-next" ] || { echo "not a Firefox app dir: $app" >&2; exit 1; }
+"$repo/tools/page.sh" >/dev/null   # bundle the page scripts into ewe/chrome/page
 rm -rf "$app/ewe-chrome"
 cp -r "$repo/ewe/chrome" "$app/ewe-chrome"
 # app defaults load AFTER Firefox's own firefox.js (Arch puts its vendor.js
