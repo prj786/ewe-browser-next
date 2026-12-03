@@ -12,7 +12,7 @@ The gates of RFC-013 §5, what was measured, and how. Raw outputs live in
 | G5 Build | **local ok**: about 50 min for a non-PGO build on 8 cores at nice 10, peak 22 GB RAM; CI pending | below |
 | G6 Rebase | waits for Firefox 162 (2026-12-08) | — |
 | G7 Remote | **ok on stock Firefox and on our build**: no direct connection, no local DNS, fails closed | below |
-| G8 Rust | **sidecar ok** (theme, Safe, pipe); in-tree cost pending | below |
+| G8 Rust | **ok**: the sidecar does theme, Safe and the pipe; in-tree Rust measured and kept for later (cargo vet + a 13-min vendor step per change) | below |
 
 ## G1 — sites (logged out, stock Firefox 161.0.1, headless, 2026-12-03)
 
@@ -232,3 +232,27 @@ unknown ops. `cargo test`: 8 passed (theme, Safe site matching incl. https-never
   `components.conf` + one line in `browser/components/moz.build`.
 - CI workflow `.github/workflows/build.yml` (G5) is written, not run: it waits
   for the public repo.
+
+## G8 — what Rust inside Firefox would cost (2026-12-03)
+
+A probe crate (`toolkit/components/ewe-probe`, one dependency Firefox does
+not vendor: `psl`) added to `gkrust-shared`, then `./mach vendor rust`:
+
+- **12 min 46 s**, almost all of it network: on a release tarball, cargo
+  first re-fetches every git dependency Firefox pins (ANGLE, wgpu, Glean,
+  neqo, audioipc, …) before it can lock anything. It then locked `psl`
+  2.1.270 + `psl-types` 2.0.11 into Firefox's one `Cargo.lock`.
+- **cargo vet refused**: `Missing audit for psl:2.1.270 (requires
+  ['safe-to-deploy'])` (and psl-types) — "new rust crates were not
+  vendored". Going on needs an audit or exemption for every new crate and
+  every version bump, in `supply-chain/audits.toml` / `config.toml`
+  (9,718 + 873 lines that Mozilla changes all the time: rebase conflicts).
+- Inside the tree a public-suffix crate is not even needed: Firefox has its
+  own eTLD service. In-tree Rust should use what Firefox vendors and nothing
+  else.
+
+So: ewe's Rust stays in `ewe-browser-core` (its own lockfile, plain
+`cargo test`, no vetting against Mozilla's lists). In-tree Rust is kept for
+what Gecko needs in-process (a passkey backend, later), with no new crates.
+The tree was restored afterwards (the three files re-extracted from the
+tarball with their original times, the probe deleted).

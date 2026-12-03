@@ -28,7 +28,7 @@ jobs:
           restore-keys: sccache-${{ hashFiles('upstream.toml', 'mozconfig/ci') }}-
 
       - name: Build image (Arch's own firefox build dependencies)
-        run: docker build -t ewe-browser-build containers/build
+        run: docker build -t ewe-browser-build -f containers/build/Containerfile containers/build
 
       # Every step runs as the runner's own uid inside the image (mach writes
       # into the source tree, and makepkg will refuse root in Phase 1).
