@@ -342,6 +342,8 @@ const API = {
   state: win => wsState(win),
   activate: (win, id) => activateWs(win, id),
   tabWs: (win, tab) => tabWs(win, tab),
+  colour: ws => WS_COLORS[ws.color] ?? WS_COLORS.ewellow,
+  newWorkspace: win => newWs(win),
   toggleCompact: win => toggleCompact(win),
   splitNext: win => splitNext(win),
 };

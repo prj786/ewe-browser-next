@@ -4,11 +4,13 @@
 
 /**
  * The sidebar of the redesign (owner's "Sidebar Browser" spec, 2026-12-03;
- * brief: ~/.cache/ewe-browser-next/design/brief.md): top row (toggle,
- * workspace switch, ⋯ menu), the address bar with the page controls inside,
- * the "Clear" divider and "New Tab" row above today's tabs, the shortcut list
- * fixed to the bottom, the undo toast, and the keys. Firefox's own vertical
- * tabs are the tab rows and its pinned tabs the shared site grid.
+ * brief: ~/.cache/ewe-browser-next/design/brief.md; owner, same day: closer
+ * to a colourful sidebar browser): top row (sidebar toggle, Back / Forward /
+ * Reload), the address as a pill with the site's name, the workspace's name,
+ * the "Clear" line and "New Tab" row above today's tabs, a bottom row with
+ * the library menu and one dot per workspace, the undo toast, the keys and
+ * their hints under the command bar. Firefox's own vertical tabs are the tab
+ * rows and its pinned tabs the shared site grid.
  *
  * Every colour and size is an ewe token (ewe.css); motion longer than the
  * tokens go is in MOTION below, and reduced motion makes it all instant.
@@ -37,16 +39,18 @@ const GLYPH = {
   back: "M19 12H5 M12 19l-7-7 7-7",
   forward: "M5 12h14 M12 5l7 7-7 7",
   reload: "M21 12a9 9 0 1 1-3-6.7L21 8 M21 3v5h-5",
-  more: "M5 12h.01 M12 12h.01 M19 12h.01",
+  library: "M3 4h18v4H3z M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8 M10 12h4",
   plus: "M12 5v14 M5 12h14",
 };
 
-export const SHORTCUTS = [
-  ["Alt 1–9", "switch workspace"],
-  ["Ctrl T", "new tab"],
-  ["Ctrl L", "address bar"],
+// shown under the command bar's results (owner: no list in the sidebar)
+export const HINTS = [
+  ["↑↓", "navigate"],
+  ["↵", "open"],
+  ["Alt 1–9", "workspace"],
+  ["Ctrl L", "address"],
   ["Ctrl ⇧ S", "split view"],
-  ["Ctrl B", "hide sidebar"],
+  ["Ctrl B", "sidebar"],
 ];
 
 function el(doc, tag, attrs = {}, kids = []) {
@@ -94,7 +98,8 @@ export function reducedMotion(win) {
 /* ---------------------------------------------------------------- build */
 
 /**
- * api: { state(win), activate(win, id), tabWs(win, tab), toggleCompact(win), splitNext(win) }
+ * api: { state(win), activate(win, id), tabWs(win, tab), colour(ws),
+ *        newWorkspace(win), toggleCompact(win), splitNext(win) }
  */
 export function buildSidebar(win, api) {
   const doc = win.document;
@@ -102,10 +107,48 @@ export function buildSidebar(win, api) {
   const tabs = doc.getElementById("vertical-tabs");
   const slot = tabs.getAttribute("slot");
 
-  // 1. top row: toggle, workspace switch, ⋯ menu
-  const toggle = button(doc, "ewe-toggle", "Toggle sidebar", "sidebar", () => api.toggleCompact(win));
-  const track = el(doc, "div", { class: "ewe-ws-track", role: "tablist", "aria-label": "Workspaces", tabindex: "0" });
-  track.addEventListener("keydown", e => {
+  // 1. top row: the sidebar toggle, then the page controls
+  const top = el(doc, "div", { id: "ewe-top" }, [
+    button(doc, "ewe-toggle", "Hide sidebar (Ctrl B)", "sidebar", () => api.toggleCompact(win)),
+    el(doc, "span", { class: "ewe-spacer" }),
+    button(doc, "ewe-back", "Back (Alt ←)", "back", () => gBrowser.goBack()),
+    button(doc, "ewe-forward", "Forward (Alt →)", "forward", () => gBrowser.goForward()),
+    button(doc, "ewe-reload", "Reload (Ctrl R)", "reload", () => gBrowser.reload()),
+  ]);
+
+  // 2. the address: the site's name; the full address while editing
+  const url = el(doc, "input", { id: "ewe-url", type: "text", "aria-label": "Address (Ctrl L)", spellcheck: "false", autocomplete: "off" });
+  url.addEventListener("focus", () => {
+    url.value = url.dataset.full ?? "";
+    url.select();
+  });
+  url.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      go(win, url.value);
+      gBrowser.selectedBrowser.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      gBrowser.selectedBrowser.focus();
+    }
+  });
+  url.addEventListener("blur", () => updateAddress(win, true));
+  const address = el(doc, "div", { id: "ewe-address", title: "Address (Ctrl L)" }, [url]);
+
+  // 4. the workspace's name, the "Clear" line and the "New Tab" row
+  const title = el(doc, "div", { id: "ewe-ws-title" });
+  const clear = el(doc, "div", { id: "ewe-clear" }, [
+    el(doc, "span", { class: "line" }),
+    el(doc, "button", { class: "ewe-text-btn", title: "Close today's tabs", on: { click: () => clearToday(win, api) } }, ["Clear"]),
+  ]);
+  const newTab = el(doc, "button", { id: "ewe-newtab", class: "ewe-row", title: "New tab (Ctrl T)", on: { click: () => commandBar(win) } }, [
+    glyph(doc, "plus"),
+    el(doc, "span", {}, ["New Tab"]),
+  ]);
+
+  // 5. bottom row: the library menu, one dot per workspace, a new one
+  const dots = el(doc, "div", { class: "ewe-ws-dots", role: "tablist", "aria-label": "Workspaces" });
+  dots.addEventListener("keydown", e => {
     const s = api.state(win);
     const i = s.list.findIndex(w => w.id === s.active);
     if (e.key === "ArrowRight" && i < s.list.length - 1) {
@@ -114,62 +157,31 @@ export function buildSidebar(win, api) {
       api.activate(win, s.list[i - 1].id);
     }
   });
-  const more = button(doc, "ewe-more", "More", "more", e => openMore(win, e.currentTarget));
-  const top = el(doc, "div", { id: "ewe-top" }, [toggle, track, more]);
-
-  // 2. address bar: page controls inside, then the address
-  const url = el(doc, "input", { id: "ewe-url", type: "text", "aria-label": "Address", spellcheck: "false", autocomplete: "off" });
-  url.addEventListener("focus", () => url.select());
-  url.addEventListener("keydown", e => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      go(win, url.value);
-      gBrowser.selectedBrowser.focus();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      updateAddress(win);
-      gBrowser.selectedBrowser.focus();
-    }
-  });
-  url.addEventListener("blur", () => updateAddress(win));
-  const address = el(doc, "div", { id: "ewe-address" }, [
-    button(doc, "ewe-back", "Back", "back", () => gBrowser.goBack()),
-    button(doc, "ewe-forward", "Forward", "forward", () => gBrowser.goForward()),
-    button(doc, "ewe-reload", "Reload", "reload", () => gBrowser.reload()),
-    el(doc, "span", { class: "ewe-divider", role: "separator" }),
-    url,
+  const bottom = el(doc, "div", { id: "ewe-bottom" }, [
+    button(doc, "ewe-more", "Library: bookmarks, history, downloads, settings", "library", e => openMore(win, e.currentTarget)),
+    dots,
+    button(doc, "ewe-ws-add", "New workspace", "plus", () => api.newWorkspace(win)),
   ]);
-
-  // 4c/4d. the "Clear" divider and the "New Tab" row, above today's tabs
-  const clear = el(doc, "div", { id: "ewe-clear" }, [
-    el(doc, "span", { class: "line" }),
-    el(doc, "button", { class: "ewe-text-btn", on: { click: () => clearToday(win, api) } }, ["Clear"]),
-  ]);
-  const newTab = el(doc, "button", { id: "ewe-newtab", class: "ewe-row", on: { click: () => commandBar(win) } }, [
-    glyph(doc, "plus"),
-    el(doc, "span", {}, ["New Tab"]),
-  ]);
-
-  // 5. the shortcut list, fixed to the bottom
-  const list = el(doc, "div", { id: "ewe-shortcuts", role: "list", "aria-label": "Keyboard shortcuts" },
-    SHORTCUTS.flatMap(([keys, label]) => [
-      el(doc, "kbd", { role: "listitem" }, [keys]),
-      el(doc, "span", {}, [label]),
-    ])
-  );
 
   const head = el(doc, "div", { id: "ewe-sidebar-head" }, [top, address]);
-  for (const node of [head, list]) {
+  for (const node of [head, bottom]) {
     if (slot) {
       node.setAttribute("slot", slot);
     }
   }
   tabs.before(head);
-  tabs.after(list);
-  // Clear + New Tab sit between the site grid and today's tabs, inside
-  // Firefox's tab strip (its code never walks the strip's own children)
-  const rows = el(doc, "div", { id: "ewe-rows" }, [clear, newTab]);
+  tabs.after(bottom);
+  // the name, Clear and New Tab sit between the site grid and today's tabs,
+  // inside Firefox's tab strip (its code never walks the strip's children)
+  const rows = el(doc, "div", { id: "ewe-rows" }, [title, clear, newTab]);
   doc.getElementById("tabbrowser-arrowscrollbox").before(rows);
+
+  // the keys, as hints under the command bar's results
+  const view = doc.querySelector("#urlbar .urlbarView");
+  if (view) {
+    view.append(el(doc, "div", { id: "ewe-cmd-hints", "aria-hidden": "true" },
+      HINTS.map(([keys, label]) => el(doc, "span", { class: "hint" }, [el(doc, "kbd", {}, [keys]), label]))));
+  }
 
   // the undo toast lives on the card
   const toast = el(doc, "div", { id: "ewe-toast", role: "status", hidden: true });
@@ -180,10 +192,7 @@ export function buildSidebar(win, api) {
     QueryInterface: ChromeUtils.generateQI(["nsIWebProgressListener", "nsISupportsWeakReference"]),
     onLocationChange: () => updateAddress(win),
   });
-  gBrowser.tabContainer.addEventListener("TabSelect", () => {
-    updateAddress(win);
-    riseContent(win);
-  });
+  gBrowser.tabContainer.addEventListener("TabSelect", () => updateAddress(win));
   updateAddress(win);
   addKeys(win, api);
   wireCompact(win);
@@ -227,38 +236,35 @@ function wireCompact(win) {
 
 /* ---------------------------------------------------------------- switch */
 
-/** The workspace switch: one equal part per workspace, a highlight that springs. */
+/** The bottom row's dots (one per workspace, in its colour) and the name. */
 export function renderSwitch(win, api) {
   const doc = win.document;
-  const track = doc.querySelector("#ewe-top .ewe-ws-track");
-  if (!track) {
+  const dots = doc.querySelector("#ewe-bottom .ewe-ws-dots");
+  if (!dots) {
     return;
   }
   const s = api.state(win);
-  const n = s.list.length;
   const i = Math.max(0, s.list.findIndex(w => w.id === s.active));
-  let hl = track.querySelector(".ewe-ws-highlight");
-  const parts = s.list.map((w, k) =>
+  dots.replaceChildren(...s.list.map((w, k) =>
     el(doc, "button", {
-      class: "ewe-ws-part",
+      class: "ewe-ws-dot",
       role: "tab",
       "aria-selected": k === i ? "true" : "false",
-      "aria-label": `${w.name} workspace, Alt ${k + 1}`,
+      "aria-label": `${w.name} workspace`,
+      title: `${w.name} (Alt ${k + 1})`,
+      tabindex: k === i ? "0" : "-1",
       active: k === i,
+      style: `--dot: ${api.colour(w)}`,
       on: { click: () => api.activate(win, w.id) },
-    }, [el(doc, "span", { class: "name" }, [w.name]), el(doc, "span", { class: "num" }, [String(k + 1)])])
-  );
-  if (!hl) {
-    hl = el(doc, "span", { class: "ewe-ws-highlight", "aria-hidden": "true" });
+    }, [el(doc, "span", { class: "dot" })])
+  ));
+  const title = doc.getElementById("ewe-ws-title");
+  if (title) {
+    title.textContent = s.list[i]?.name ?? "";
   }
-  track.replaceChildren(hl, ...parts);
-  track.style.setProperty("--ws-count", String(n));
-  hl.style.transition = reducedMotion(win) ? "none" : `transform 420ms ${MOTION.spring}`;
-  hl.style.transform = `translateX(${i * 100}%)`;
-  parts[i]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 }
 
-/** The floor takes a faint wash of the workspace colour (owner, 2026-12-03). */
+/** The frame takes the workspace's colour (owner, 2026-12-03); it fades. */
 export function setFloor(win, colour) {
   win.document.documentElement.style.setProperty("--ewe-ws-color", colour);
 }
@@ -269,7 +275,7 @@ export function slideContent(win, direction) {
     return;
   }
   const doc = win.document;
-  for (const id of ["vertical-tabs", "ewe-rows"]) {
+  for (const id of ["tabbrowser-arrowscrollbox", "ewe-rows"]) {
     doc.getElementById(id)?.animate(
       [{ transform: `translateX(${direction * 28}px)`, opacity: 0 }, { transform: "none", opacity: 1 }],
       { duration: MOTION.content, easing: MOTION.easeOut }
@@ -291,18 +297,30 @@ export function riseContent(win) {
 
 /* ---------------------------------------------------------------- address */
 
-function updateAddress(win) {
+/** The site's name, like "github.com"; the address itself where there is none. */
+function shortAddress(uri) {
+  try {
+    if (uri.host) {
+      return uri.host.replace(/^www\./, "");
+    }
+  } catch {}
+  return uri.spec;
+}
+
+function updateAddress(win, force = false) {
   const doc = win.document;
   const url = doc.getElementById("ewe-url");
-  if (!url || doc.activeElement === url) {
+  if (!url || (!force && doc.activeElement === url)) {
     return;
   }
   const browser = win.gBrowser.selectedBrowser;
-  const spec = browser.currentURI?.spec ?? "";
-  url.value = ["about:blank", "about:newtab", "about:home"].includes(spec) ? "" : spec;
+  const uri = browser.currentURI;
+  const blank = !uri || ["about:blank", "about:newtab", "about:home"].includes(uri.spec);
+  url.dataset.full = blank ? "" : uri.spec;
+  url.value = blank ? "" : shortAddress(uri);
   url.placeholder = "Search or enter address";
-  doc.querySelector("#ewe-address .ewe-back")?.toggleAttribute("disabled", !browser.canGoBack);
-  doc.querySelector("#ewe-address .ewe-forward")?.toggleAttribute("disabled", !browser.canGoForward);
+  doc.querySelector("#ewe-top .ewe-back")?.toggleAttribute("disabled", !browser.canGoBack);
+  doc.querySelector("#ewe-top .ewe-forward")?.toggleAttribute("disabled", !browser.canGoForward);
 }
 
 /** Load what was typed: an address, or a search with the default engine. */
@@ -440,4 +458,4 @@ function addKeys(win, api) {
 }
 
 /** What EweBrowser.sys.mjs uses (its lazy getter reads this name). */
-export const EweSidebar = { buildSidebar, renderSwitch, setFloor, slideContent, riseContent, commandBar, reducedMotion };
+export const EweSidebar = { buildSidebar, renderSwitch, setFloor, slideContent, riseContent, commandBar, reducedMotion, HINTS };

@@ -75,7 +75,7 @@ def main():
                 if (!e) return null; const b = e.getBoundingClientRect();
                 return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; };
               return { rail: r('sidebar-main'), head: r('ewe-rail-head'), page: r('tabbrowser-tabbox'),
-                       bar: r('ewe-shortcuts'), toolbox: r('navigator-toolbox'),
+                       bar: r('ewe-bottom'), toolbox: r('navigator-toolbox'),
                        surface: getComputedStyle(document.documentElement).getPropertyValue('--surface-base').trim() };""")
             b.screenshot(os.path.join(out, "1-dark.png"))
 

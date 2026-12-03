@@ -73,8 +73,10 @@ def main():
                 return js(EWE + """const s = E.workspaces(window);
                   return { active: s.list.findIndex(w => w.id === s.active), count: s.list.length,
                            visible: gBrowser.visibleTabs.length,
-                           highlight: document.querySelector('.ewe-ws-highlight')?.style.transform,
-                           floor: getComputedStyle(document.getElementById('browser')).backgroundColor };""")
+                           dots: document.querySelectorAll('#ewe-bottom .ewe-ws-dot').length,
+                           activeDot: [...document.querySelectorAll('#ewe-bottom .ewe-ws-dot')].findIndex(d => d.hasAttribute('active')),
+                           title: document.getElementById('ewe-ws-title')?.textContent,
+                           floor: getComputedStyle(document.documentElement).getPropertyValue('--ewe-ws-color').trim() };""")
 
             def page_focus():
                 js("gBrowser.selectedBrowser.focus();")
@@ -94,6 +96,11 @@ def main():
                   gBrowser.selectedTab = gBrowser.visibleTabs.find(t => !t.pinned);""",
                PAGE.format(t="TITLE"))
             time.sleep(1.0)
+            res["gaps"] = js("""const r = s => document.querySelector(s).getBoundingClientRect();
+              const tab = r('#tabbrowser-tabs .tabbrowser-tab:not([pinned])'), card = r('#tabbrowser-tabbox');
+              const lab = r('#tabbrowser-tabs .tabbrowser-tab:not([pinned]) .tab-label'), nl = r('#ewe-newtab span');
+              return { leftPad: Math.round(tab.left), sidebarToCard: Math.round(card.left - tab.right),
+                       labelVsNewTab: Math.round(lab.left - nl.left) };""")
             res["grid"] = js("""const c = document.getElementById('pinned-tabs-container');
               const tabs = [...c.querySelectorAll('.tabbrowser-tab')].map(t => t.getBoundingClientRect());
               const rows = document.getElementById('ewe-rows').getBoundingClientRect();
@@ -128,9 +135,12 @@ def main():
             typed("ewe")
             time.sleep(0.6)
             res["ctrl_t"] = js("""const box = document.getElementById('urlbar-container');
+              const hints = document.getElementById('ewe-cmd-hints');
               const c = box.getBoundingClientRect();
               return { newTab: gBrowser.tabs.length - arguments[0], focused: gURLBar.focused,
                        value: gURLBar.value, placeholder: gURLBar.inputField.placeholder,
+                       hints: hints ? hints.querySelectorAll('kbd').length : 0,
+                       hintsShown: !!hints && hints.getBoundingClientRect().height > 0,
                        opacity: getComputedStyle(box).opacity,
                        rect: [Math.round(c.x), Math.round(c.y), Math.round(c.width)] };""", n0)
             shot("4-command-bar")
@@ -210,6 +220,9 @@ def main():
         "floor_differs": a1.get("floor") != a2.get("floor"),
         "ctrl_l": res.get("ctrl_l") == "ewe-url",
         "ctrl_t": ct.get("newTab") == 1 and bool(ct.get("focused")) and ct.get("value") == "ewe",
+        "command_hints": ct.get("hints") == 6 and bool(ct.get("hintsShown")),
+        "dots_follow": a1.get("dots") == 2 and a1.get("activeDot") == 0 and a2.get("activeDot") == 1
+                       and a1.get("title") == "Home" and bool(a2.get("title")),
         "split": (res.get("split") or {}).get("panes") == 2,
         "compact_resize": (res.get("reveal_resize") or {}).get("mode") == "resize"
                           and (res.get("reveal_resize") or {}).get("cardX", 0) > 200

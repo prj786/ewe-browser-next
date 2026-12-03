@@ -5,16 +5,18 @@
 /* ewe Browser's look on Firefox's window (RFC-013 §6.5).
  *
  * The owner's "Sidebar Browser" design (2026-12-03; brief:
- * ~/.cache/ewe-browser-next/design/brief.md): the sidebar is the floor of the
- * window, the page a raised card on it; greys only, no accent (except ewe's
- * keyboard focus ring). Every colour and size is an ewe token: the design's
- * own values only chose the roles.
+ * ~/.cache/ewe-browser-next/design/brief.md), pushed toward the feel of a
+ * colourful sidebar browser (owner, same day): the window frame is a soft
+ * gradient of the workspace's colour, tabs float on it as light pills, the
+ * page is a raised card. Every colour and size is an ewe token (ewe Settings
+ * and the global theme); the design's own values only chose the roles.
  *
  * 1. ewe tokens → Firefox's own tokens, so menus, panels and widgets follow.
  * 2. The window: floor, card, sidebar, command bar, compact mode.
  *
- * Every upstream id/class used here is listed in tests/selectors.txt (the
- * selector canary). Sizes and colours are ewe tokens, never literals. */
+ * Upstream ids and classes are Firefox 161's: check them on every rebase
+ * (tests/redesign.py fails when one is gone). Sizes and colours are ewe
+ * tokens, never literals. */
 
 @import url("resource://ewe/tokens.css");
 
@@ -22,10 +24,21 @@
   --ewe-rail-width: 264px; /* the spec's sidebar width (local token) */
   --ewe-gap: var(--window-gap, 8px);
   --ewe-ws-color: var(--accent);
-  /* the floor: surface-base with a faint wash of the workspace colour
-     (owner, 2026-12-03), so workspaces read apart in light and dark */
-  --ewe-floor-tint: 7%;
-  --ewe-floor: color-mix(in oklab, var(--surface-base), var(--ewe-ws-color) var(--ewe-floor-tint));
+  /* the frame: a soft diagonal gradient of the workspace colour over
+     surface-base (owner, 2026-12-03: a coloured frame per workspace) */
+  --ewe-frame-strong: 34%;
+  --ewe-frame-soft: 14%;
+  --ewe-frame-a: color-mix(in oklab, var(--ewe-ws-color) var(--ewe-frame-strong), var(--surface-base));
+  --ewe-frame-b: color-mix(in oklab, var(--ewe-ws-color) var(--ewe-frame-soft), var(--surface-base));
+  --ewe-frame: linear-gradient(160deg, var(--ewe-frame-a), var(--ewe-frame-b));
+  --ewe-floor: var(--ewe-frame-b);
+  /* light pills on the frame: raised surface, partly see-through */
+  --ewe-pill: color-mix(in oklab, var(--surface-raised) 50%, transparent);
+  --ewe-pill-hover: color-mix(in oklab, var(--surface-raised) 70%, transparent);
+  --ewe-row-hover: color-mix(in oklab, var(--surface-raised) 40%, transparent);
+  --ewe-row-selected: var(--surface-raised);
+  --ewe-row-shadow: var(--shadow-sm);
+  --ewe-line: var(--glass-border);
   --ewe-ring: 0 0 0 var(--border-width-1) var(--glass-border);
 
   /* 1. Firefox's tokens, filled from ewe's */
@@ -70,14 +83,28 @@
   --toolbarbutton-border-radius: var(--secondary);
   --tab-border-radius: var(--secondary);
 
-  background-color: var(--ewe-floor);
+  background: var(--ewe-frame);
   color: var(--text-primary);
-  transition: background-color var(--dur-slow) ease;
+  /* 450 ms: the design's floor fade, longer than ewe's slowest token */
+  transition: --ewe-ws-color 450ms var(--ease-in-out);
   font-family: var(--font-sans, "Geist", "Noto Sans Georgian", sans-serif);
 }
 
 :root[ewe-variant="dark"] {
-  --ewe-floor-tint: 11%;
+  --ewe-frame-strong: 30%;
+  --ewe-frame-soft: 12%;
+  --ewe-pill: var(--glass-hover);
+  --ewe-pill-hover: var(--glass-pressed);
+  --ewe-row-hover: var(--glass-hover);
+  --ewe-row-selected: var(--glass-pressed);
+  --ewe-row-shadow: none;
+}
+
+/* the workspace colour is a real colour, so a switch fades the frame */
+@property --ewe-ws-color {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
 }
 
 /* 2a. No toolbar: the toolbox stays in the document (Firefox expects it) but
@@ -96,18 +123,16 @@
 }
 #browser {
   position: relative;
-  background-color: var(--ewe-floor);
-  transition: background-color var(--dur-slow) ease;
+  background: var(--ewe-frame) !important;
 }
 /* ewe's keyboard focus ring on our own controls; Firefox's widgets use
    --focus-outline-color (mapped above). Never on the page itself. */
-:is(#ewe-sidebar-head, #ewe-rows, #ewe-shortcuts, #ewe-toast) :focus-visible,
-.ewe-ws-track:focus-visible {
+:is(#ewe-top, #ewe-address, #ewe-rows, #ewe-bottom, #ewe-toast) :focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--border-width-1);
 }
 
-/* 2b. The website card: raised on the floor */
+/* 2b. The website card, raised on the frame */
 #tabbrowser-tabbox {
   position: relative;
   margin: var(--ewe-gap) var(--ewe-gap) var(--ewe-gap) 0 !important;
@@ -122,12 +147,15 @@
   border-radius: 0 !important;
 }
 
-/* 2c. The sidebar: the floor itself */
+/* 2c. The sidebar: sits on the frame, no surface of its own */
 sidebar-main {
   width: var(--ewe-rail-width) !important;
   background: transparent !important;
   color: var(--text-primary) !important;
-  padding: var(--space-xs) !important;
+  box-sizing: border-box;
+  padding: var(--space-s) 0 var(--space-s) var(--space-s) !important;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
 }
 #sidebar-launcher-splitter {
   display: none;
@@ -146,17 +174,19 @@ sidebar-main {
   flex: none;
   width: var(--control-md);
   height: var(--control-md);
+  padding: 0;
   border: 0;
-  border-radius: var(--secondary);
+  border-radius: var(--primary);
   background: transparent;
-  color: var(--text-primary);
-  transition: background-color var(--dur-fast) ease;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 .ewe-btn:hover:not([disabled]) {
-  background: var(--glass-hover);
+  background: var(--ewe-row-hover);
+  color: var(--text-primary);
 }
 .ewe-btn:active:not([disabled]) {
-  background: var(--glass-pressed);
+  background: var(--ewe-pill-hover);
 }
 .ewe-btn[disabled] {
   color: var(--text-disabled);
@@ -171,118 +201,61 @@ sidebar-main {
   stroke-linejoin: round;
 }
 
-/* top row: toggle, workspace switch, ⋯ */
+/* top row: sidebar toggle at the start, page controls at the end */
 #ewe-top {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  height: var(--control-lg);
+  gap: var(--space-xxs);
+  height: var(--control-md);
 }
-#ewe-top > .ewe-btn {
-  width: var(--control-lg);
-  height: var(--control-lg);
-  border-radius: var(--primary);
-}
-.ewe-ws-track {
-  position: relative;
+#ewe-top .ewe-spacer {
   flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(calc(var(--control-2xl) + var(--space-s)), 1fr);
-  height: var(--control-lg);
-  padding: var(--space-xxs);
-  border-radius: var(--rounded);
-  background: var(--glass-hover);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.ewe-ws-highlight {
-  position: absolute;
-  inset-block: var(--space-xxs);
-  inset-inline-start: var(--space-xxs);
-  width: calc((100% - 2 * var(--space-xxs)) / var(--ws-count, 3));
-  border-radius: var(--secondary);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-sm), var(--ewe-ring);
-}
-.ewe-ws-part {
-  appearance: none;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xs);
-  min-width: 0;
-  padding: 0 var(--space-xs);
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--font-size-s);
-  transition: color var(--dur-base) ease;
-}
-.ewe-ws-part:hover,
-.ewe-ws-part[active] {
-  color: var(--text-primary);
-}
-.ewe-ws-part[active] {
-  font-weight: var(--font-weight-semibold, 600);
-}
-.ewe-ws-part .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ewe-ws-part .num {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  font-weight: normal;
-  color: var(--text-muted);
 }
 
-/* the address bar: page controls inside, then the address */
+/* the address: a light pill with the site's name; the full address on focus */
 #ewe-address {
   display: flex;
   align-items: center;
-  gap: var(--space-xxs);
-  height: var(--control-xl);
-  padding: 0 var(--space-xs);
+  height: calc(var(--control-lg) + var(--space-xs));
+  padding: 0 var(--space-s);
   border-radius: var(--rounded);
-  background: var(--glass-hover);
+  background: var(--ewe-pill);
+  transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
-#ewe-address .ewe-divider {
-  width: var(--border-width-1);
-  height: var(--icon-lg);
-  margin-inline: var(--space-xs) var(--space-xxs);
-  background: var(--border-subtle);
+#ewe-address:hover {
+  background: var(--ewe-pill-hover);
+}
+#ewe-address:focus-within {
+  background: var(--ewe-row-selected);
+  box-shadow: var(--ewe-row-shadow), var(--ewe-ring);
 }
 #ewe-url {
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 var(--space-xs);
+  padding: 0 var(--space-xxs);
   border: 0;
+  outline: 0 !important;
   background: transparent;
   color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-s);
+  font: inherit;
+  font-size: var(--font-size-md);
   text-overflow: ellipsis;
 }
 #ewe-url::placeholder {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* the shared site grid: Firefox's pinned tabs, 4 across */
 #pinned-tabs-container[orient="vertical"] {
-  margin-bottom: var(--space-s);
+  margin-bottom: var(--space-xs);
 }
 #pinned-tabs-container[orient="vertical"]::part(items-wrapper) {
   display: grid !important;
   grid-template-columns: repeat(4, 1fr) !important;
   grid-auto-rows: var(--control-2xl) !important;
-  gap: var(--space-xs);
-  padding-inline: var(--space-xxs) !important;
+  gap: var(--space-s);
+  padding-inline: 0 !important;
 }
 #pinned-tabs-container[orient="vertical"] .tabbrowser-tab {
   --tab-pinned-min-width: 0;
@@ -292,55 +265,78 @@ sidebar-main {
 #pinned-tabs-container[orient="vertical"] .tab-background {
   margin: 0 !important;
   border-radius: var(--rounded) !important;
-  background: var(--glass-hover) !important;
+  background: var(--ewe-pill) !important;
   box-shadow: none !important;
+  transition: background-color var(--dur-fast) ease;
 }
 #pinned-tabs-container[orient="vertical"] .tabbrowser-tab:hover .tab-background {
-  background: var(--glass-pressed) !important;
+  background: var(--ewe-pill-hover) !important;
 }
 #pinned-tabs-container[orient="vertical"] .tabbrowser-tab[selected] .tab-background {
-  background: var(--surface-raised) !important;
-  box-shadow: var(--shadow-sm), var(--ewe-ring) !important;
+  background: var(--ewe-row-selected) !important;
+  box-shadow: var(--ewe-row-shadow) !important;
 }
 #pinned-tabs-container[orient="vertical"] .tab-content {
   justify-content: center;
   padding: 0 !important;
 }
+#pinned-tabs-container[orient="vertical"] .tab-icon-image,
+#pinned-tabs-container[orient="vertical"] .tab-icon-stack {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
 #pinned-tabs-container[orient="vertical"] .tab-label-container {
   display: none;
 }
 
-/* "Clear" divider and the "New Tab" row */
+/* the workspace's name, the Clear line and the New Tab row */
 #ewe-rows {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xxs);
   padding-bottom: var(--space-xxs);
+}
+#ewe-ws-title {
+  padding: var(--space-xs) var(--space-s);
+  color: var(--text-secondary);
+  font-size: var(--font-size-s);
+  font-weight: var(--font-weight-semibold, 600);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #ewe-clear {
   display: flex;
   align-items: center;
   gap: var(--space-s);
-  padding: 0 var(--space-s);
+  height: var(--control-sm);
+  padding: 0 var(--space-xs) 0 var(--space-s);
 }
 #ewe-clear .line {
   flex: 1;
   height: var(--border-width-1);
-  background: var(--border-subtle);
+  background: var(--ewe-line);
+}
+#ewe-clear .ewe-text-btn {
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease;
+}
+#ewe-clear:hover .ewe-text-btn,
+#ewe-clear .ewe-text-btn:focus-visible {
+  opacity: 1;
 }
 .ewe-text-btn {
   appearance: none;
   padding: var(--space-xxs) var(--space-xs);
   border: 0;
-  border-radius: var(--slight);
+  border-radius: var(--secondary);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font: inherit;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-s);
   font-weight: var(--font-weight-medium, 500);
 }
 .ewe-text-btn:hover {
-  background: var(--glass-hover);
+  background: var(--ewe-row-hover);
   color: var(--text-primary);
 }
 .ewe-row {
@@ -348,19 +344,20 @@ sidebar-main {
   display: flex;
   align-items: center;
   gap: var(--space-s);
-  height: var(--control-lg);
+  height: calc(var(--control-lg) + var(--space-xs));
   padding: 0 var(--space-s);
   border: 0;
   border-radius: var(--primary);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font: inherit;
   font-size: var(--font-size-md);
   text-align: start;
-  transition: background-color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 .ewe-row:hover {
-  background: var(--glass-hover);
+  background: var(--ewe-row-hover);
+  color: var(--text-primary);
 }
 #tabs-newtab-button,
 #vertical-tabs-newtab-button,
@@ -370,31 +367,36 @@ sidebar-main {
   display: none !important;
 }
 
-/* tab rows (Firefox's vertical tabs) */
+/* tab rows (Firefox's vertical tabs): light pills on the frame */
 #tabbrowser-tabs .tabbrowser-tab {
   --tab-text-color: var(--text-primary) !important;
   --tab-text-color-selected: var(--text-primary) !important;
 }
 #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]) {
-  min-height: var(--control-lg) !important;
+  min-height: calc(var(--control-lg) + var(--space-xs)) !important;
   padding: 0 !important;
 }
 #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]) .tab-background {
+  margin-inline: 0 !important;
   border-radius: var(--primary) !important;
   background: transparent !important;
   box-shadow: none !important;
-  transition: background-color var(--dur-base) ease, box-shadow var(--dur-base) ease;
+  outline: 0 !important;
+  transition: background-color var(--dur-fast) ease;
 }
 #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]):hover .tab-background {
-  background: var(--glass-hover) !important;
+  background: var(--ewe-row-hover) !important;
 }
 #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned])[selected] .tab-background {
-  background: var(--surface-raised) !important;
-  box-shadow: var(--shadow-sm), var(--ewe-ring) !important;
+  background: var(--ewe-row-selected) !important;
+  box-shadow: var(--ewe-row-shadow) !important;
 }
 #tabbrowser-tabs[orient="vertical"] .tab-content {
   gap: var(--space-s);
-  padding-inline: var(--space-s) !important;
+  padding-inline: var(--space-s) var(--space-xs) !important;
+}
+#tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([pinned]) .tab-icon-image {
+  margin-inline-end: 0 !important;
 }
 #tabbrowser-tabs[orient="vertical"] .tab-label {
   font-size: var(--font-size-md);
@@ -403,34 +405,65 @@ sidebar-main {
   font-weight: var(--font-weight-medium, 500);
 }
 #tabbrowser-tabs[orient="vertical"] .tab-close-button {
-  color: var(--text-muted);
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: var(--space-xs);
+  border-radius: var(--secondary);
+  color: var(--text-secondary);
+}
+#tabbrowser-tabs[orient="vertical"] .tab-close-button:hover {
+  background: var(--ewe-row-hover);
 }
 #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:not([selected], :hover) .tab-close-button {
   visibility: hidden;
 }
 
-/* the shortcut list, fixed to the bottom */
-#ewe-shortcuts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-xs) var(--space-md);
+/* bottom row: the library menu, one dot per workspace, a new workspace */
+#ewe-bottom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  height: var(--control-lg);
   margin-top: var(--space-xs);
-  padding: var(--space-s) var(--space-s) var(--space-xs);
-  border-top: var(--border-width-1) solid var(--border-subtle);
-  font-size: var(--font-size-s);
 }
-#ewe-shortcuts kbd {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium, 500);
-  color: var(--text-primary);
-  white-space: nowrap;
+.ewe-ws-dots {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xxs);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-#ewe-shortcuts span {
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ewe-ws-dot {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fully-rounded);
+  background: transparent;
+  transition: background-color var(--dur-fast) ease;
+}
+.ewe-ws-dot:hover {
+  background: var(--ewe-row-hover);
+}
+.ewe-ws-dot .dot {
+  width: var(--space-s);
+  height: var(--space-s);
+  border-radius: var(--fully-rounded);
+  background: var(--dot);
+  box-shadow: 0 0 0 var(--border-width-1) var(--ewe-line);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.ewe-ws-dot[active] .dot {
+  transform: scale(1.5);
+  box-shadow: 0 0 0 var(--border-width-2) var(--text-primary);
 }
 
 /* the undo toast (Clear), on the card */
@@ -444,7 +477,7 @@ sidebar-main {
   align-items: center;
   gap: var(--space-s);
   padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
-  border-radius: var(--rounded);
+  border-radius: var(--fully-rounded);
   background: var(--surface-overlay);
   box-shadow: var(--ewe-ring), var(--shadow-float);
   color: var(--text-primary);
@@ -453,6 +486,15 @@ sidebar-main {
 }
 #ewe-toast[hidden] {
   display: none;
+}
+
+/* a split pair in the sidebar: one soft pill holding both tabs */
+#tabbrowser-tabs tab-split-view-wrapper {
+  margin-inline: 0 !important;
+  border-radius: var(--primary) !important;
+}
+#tabbrowser-tabs tab-split-view-wrapper[hasactivetab] {
+  background-color: var(--ewe-row-hover) !important;
 }
 
 /* split view (Ctrl Shift S): two cards; the selected one gets a neutral
@@ -495,12 +537,12 @@ split-view-footer,
   visibility: visible;
   position: fixed !important;
   top: calc(var(--space-xl) * 2);
-  inset-inline-start: calc(50% - var(--panel-lg) / 2);
-  width: var(--panel-lg) !important;
+  inset-inline-start: calc(50% - (var(--panel-lg) + var(--space-xl)) / 2);
+  width: calc(var(--panel-lg) + var(--space-xl)) !important;
   max-width: calc(100% - var(--space-lg)) !important;
   opacity: 0;
   pointer-events: none;
-  transform: scale(0.96);
+  transform: translateY(calc(-1 * var(--space-s))) scale(0.98);
   transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
 }
 #urlbar-container:focus-within {
@@ -510,26 +552,40 @@ split-view-footer,
 }
 #urlbar {
   --urlbar-height: var(--control-2xl) !important;
-  font-size: var(--font-size-xl);
-}
-#urlbar-background {
-  background: var(--surface-overlay) !important;
-  border: 0 !important;
-  border-radius: var(--rounded) !important;
-  box-shadow: var(--ewe-ring), var(--shadow-float) !important;
-}
-#urlbar {
+  --urlbar-min-height: var(--control-2xl) !important;
   --link-color: var(--text-secondary);
   --urlbarview-text-color-action: var(--text-secondary);
   --urlbarview-text-color-secondary: var(--text-secondary);
   --urlbarview-text-color-selected: var(--text-primary);
   --urlbarview-background-color-hover: var(--glass-hover);
   --urlbarview-background-color-selected: var(--glass-pressed);
-  --urlbarview-separator-color: var(--border-subtle);
+  --urlbarview-separator-color: var(--glass-border);
   --urlbarview-border-radius: var(--primary);
   --urlbarview-row-min-height: var(--control-xl);
   --urlbar-box-background-color: transparent;
   color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+#urlbar-input {
+  font-size: var(--font-size-xl) !important;
+}
+#urlbar .urlbar-background {
+  background: var(--surface-overlay) !important;
+  border: 0 !important;
+  border-radius: calc(var(--rounded) + var(--slight)) !important;
+  box-shadow: var(--ewe-ring), var(--shadow-float) !important;
+  outline: 0 !important;
+}
+/* a plain field: no site identity, engine chip, star or go arrow, and no
+   ring around a field that is the whole dialog */
+#urlbar :is(#identity-box, #tracking-protection-icon-container, #page-action-buttons,
+            .searchmode-switcher, .urlbar-go-button, #star-button-box) {
+  display: none !important;
+}
+#urlbar .urlbar-input-container {
+  outline: 0 !important;
+  border-color: transparent !important;
+  padding-inline: var(--space-md) !important;
 }
 .urlbarView-row[selected] {
   color: var(--text-primary) !important;
@@ -537,6 +593,31 @@ split-view-footer,
 #urlbar .urlbarView-url,
 #urlbar .urlbarView-action {
   color: var(--text-secondary) !important;
+}
+/* the keys, as quiet hints under the results (owner: no list in the sidebar) */
+#ewe-cmd-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  margin: var(--space-xs) calc(-1 * var(--space-xs)) 0;
+  padding: var(--space-s) var(--space-md);
+  border-top: var(--border-width-1) solid var(--glass-border);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+#ewe-cmd-hints .hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  white-space: nowrap;
+}
+#ewe-cmd-hints kbd {
+  padding: 0 var(--space-xs);
+  border-radius: var(--slight);
+  background: var(--glass-hover);
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: var(--font-weight-medium, 500);
 }
 
 /* 2i. Compact (Ctrl B): the card slides over the sidebar */
@@ -577,10 +658,12 @@ sidebar-main {
   display: block;
 }
 @media (prefers-reduced-motion: reduce) {
+  :root,
   sidebar-main,
   #tabbrowser-tabbox,
   #urlbar-container,
-  #browser::after {
+  #browser::after,
+  .ewe-ws-dot .dot {
     transition: none !important;
   }
 }
