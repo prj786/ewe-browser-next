@@ -59,7 +59,7 @@ def main():
         with Browser(binary, headless=True, prefs=prefs, env={"EWE_THEME_TOKENS": tokens}) as b:
             t0 = time.time()
             ok = wait(lambda: b.chrome(
-                "return !!document.getElementById('ewe-bottom-bar') && "
+                "return !!document.getElementById('ewe-top') && "
                 "document.documentElement.getAttribute('ewe-variant')"), 30)
             res["decorated"] = ok
             res["decorate_s"] = round(time.time() - t0, 2)
@@ -75,7 +75,7 @@ def main():
                 if (!e) return null; const b = e.getBoundingClientRect();
                 return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; };
               return { rail: r('sidebar-main'), head: r('ewe-rail-head'), page: r('tabbrowser-tabbox'),
-                       bar: r('ewe-bottom-bar'), toolbox: r('navigator-toolbox'),
+                       bar: r('ewe-shortcuts'), toolbox: r('navigator-toolbox'),
                        surface: getComputedStyle(document.documentElement).getPropertyValue('--surface-base').trim() };""")
             b.screenshot(os.path.join(out, "1-dark.png"))
 

@@ -18,6 +18,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  EweSidebar: "resource://ewe/EweSidebar.sys.mjs",
 });
 
 const SHEET = "resource://ewe/ewe.css";
@@ -26,15 +27,18 @@ const WS_KEY = "ewe-workspaces";
 const TAB_WS_KEY = "ewe-ws";
 
 // shared/workspaces.ts WORKSPACE_COLORS, in the same order
+// Workspace colours are theme tokens (owner, 2026-12-03: every colour from
+// ewe Settings and the global theme). The keys are what a saved workspace
+// stores; the order is the order new workspaces take them, far hues first.
 const WS_COLORS = {
-  ewellow: "#eeb407",
-  amber: "#f9a870",
-  coral: "#ff7a6b",
-  rose: "#f28bb4",
-  violet: "#b48cff",
-  sky: "#76c7ff",
-  mint: "#69d6aa",
-  slate: "#a8a49d",
+  ewellow: "var(--accent)",
+  sky: "var(--info)",
+  mint: "var(--success)",
+  coral: "var(--danger)",
+  violet: "color-mix(in oklab, var(--info), var(--danger))",
+  amber: "var(--warning)",
+  rose: "color-mix(in oklab, var(--danger), var(--info) 30%)",
+  slate: "var(--text-muted)",
 };
 
 const ICON = {
@@ -198,62 +202,6 @@ function iconButton(doc, id, icon, title, onClick) {
   ]);
 }
 
-/* ---------------------------------------------------------------- rail head */
-
-function buildRailHead(win) {
-  const doc = win.document;
-  const gBrowser = win.gBrowser;
-  const nav = el(doc, "div", { id: "ewe-rail-nav" }, [
-    iconButton(doc, "ewe-back", ICON.back, "Back", () => gBrowser.goBack()),
-    iconButton(doc, "ewe-forward", ICON.forward, "Forward", () => gBrowser.goForward()),
-    iconButton(doc, "ewe-reload", ICON.reload, "Reload", () => gBrowser.reload()),
-  ]);
-  const address = el(doc, "button", {
-    id: "ewe-address",
-    title: "Edit the address (Ctrl+L)",
-    on: { click: () => win.gURLBar.select() },
-  });
-  const head = el(doc, "div", { id: "ewe-rail-head" }, [nav, address]);
-  const tabs = doc.getElementById("vertical-tabs");
-  tabs.before(head);
-  const slot = tabs.getAttribute("slot");
-  if (slot) {
-    head.setAttribute("slot", slot);
-  }
-
-  const update = () => {
-    const browser = gBrowser.selectedBrowser;
-    doc.getElementById("ewe-back").toggleAttribute("disabled", !browser.canGoBack);
-    doc.getElementById("ewe-forward").toggleAttribute("disabled", !browser.canGoForward);
-    const uri = browser.currentURI;
-    let host = "";
-    let path = "";
-    let secure = false;
-    try {
-      if (uri.schemeIs("http") || uri.schemeIs("https")) {
-        host = uri.host.replace(/^www\./, "");
-        path = uri.pathQueryRef === "/" ? "" : uri.pathQueryRef;
-        secure = uri.schemeIs("https");
-      } else if (!["about:blank", "about:newtab", "about:home"].includes(uri.spec)) {
-        host = uri.spec;
-      }
-    } catch {
-      host = uri.spec;
-    }
-    address.replaceChildren(
-      el(doc, "img", { src: secure ? ICON.lock : ICON.globe, alt: "" }),
-      el(doc, "span", { class: "host" }, [host || "Search or enter address"]),
-      el(doc, "span", { class: "path" }, [path]),
-    );
-  };
-  gBrowser.addProgressListener({
-    QueryInterface: ChromeUtils.generateQI(["nsIWebProgressListener", "nsISupportsWeakReference"]),
-    onLocationChange: update,
-  });
-  gBrowser.tabContainer.addEventListener("TabSelect", update);
-  update();
-}
-
 /* ---------------------------------------------------------------- workspaces */
 
 function wsState(win) {
@@ -305,9 +253,11 @@ function activateWs(win, id) {
     }
   }
   for (const tab of gBrowser.tabs) {
-    // Pinned tabs belong to their workspace too (owner, 2026-12-03); stock
-    // Firefox ignores hideTab() on a pinned tab, patch 0001 lets this
-    // caller ("ewe-workspace") hide it.
+    // Firefox's pinned tabs are the site grid shared by every workspace
+    // (owner's design, 2026-12-03), so they are never hidden here.
+    if (tab.pinned) {
+      continue;
+    }
     if (tabWs(win, tab) === id) {
       gBrowser.showTab(tab);
     } else {
@@ -315,12 +265,14 @@ function activateWs(win, id) {
     }
   }
   const ws = state.list.find(w => w.id === id);
-  win.document.documentElement.style.setProperty(
-    "--ewe-ws-color",
-    WS_COLORS[ws.color] ?? WS_COLORS.ewellow
-  );
+  lazy.EweSidebar.setFloor(win, WS_COLORS[ws.color] ?? WS_COLORS.ewellow);
   saveWs(win);
-  renderChips(win);
+  lazy.EweSidebar.renderSwitch(win, API);
+  const order = state.list.findIndex(w => w.id === id);
+  if (win.eweLastWs !== undefined && win.eweLastWs !== order) {
+    lazy.EweSidebar.slideContent(win, order > win.eweLastWs ? 1 : -1);
+  }
+  win.eweLastWs = order;
 }
 
 function newWs(win) {
@@ -337,68 +289,19 @@ function newWs(win) {
   activateWs(win, id);
 }
 
-function renderChips(win) {
-  const doc = win.document;
-  const box = doc.getElementById("ewe-workspaces");
-  if (!box) {
-    return;
-  }
-  const state = wsState(win);
-  const counts = new Map();
-  for (const tab of win.gBrowser.tabs) {
-    const id = tabWs(win, tab);
-    counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  box.replaceChildren(
-    ...state.list.map(ws =>
-      el(
-        doc,
-        "button",
-        {
-          class: "ewe-chip",
-          "data-ws": ws.id,
-          active: ws.id === state.active,
-          title: `${ws.name} · ${counts.get(ws.id) ?? 0} tabs`,
-          style: `--ws-color: ${WS_COLORS[ws.color] ?? WS_COLORS.ewellow}`,
-          on: { click: () => activateWs(win, ws.id) },
-        },
-        [el(doc, "span", { class: "dot" }), ws.name]
-      )
-    ),
-    iconButton(doc, "ewe-ws-new", ICON.plus, "New workspace", () => newWs(win))
-  );
-}
-
-function buildBottomBar(win) {
-  const doc = win.document;
-  const sidebar = view => () => win.SidebarController?.toggle(view);
-  const bar = el(doc, "div", { id: "ewe-bottom-bar" }, [
-    el(doc, "div", { id: "ewe-workspaces" }),
-    el(doc, "div", { id: "ewe-tools" }, [
-      iconButton(doc, "ewe-tool-bookmarks", ICON.bookmarks, "Bookmarks", sidebar("viewBookmarksSidebar")),
-      iconButton(doc, "ewe-tool-downloads", ICON.downloads, "Downloads", () =>
-        win.DownloadsPanel?.showDownloadsHistory?.()
-      ),
-      iconButton(doc, "ewe-tool-history", ICON.history, "History", sidebar("viewHistorySidebar")),
-      iconButton(doc, "ewe-tool-settings", ICON.settings, "Settings", () => win.openPreferences()),
-    ]),
-  ]);
-  doc.getElementById("browser").after(bar);
-
+/** Tabs follow their workspace: new ones join the active one; picking a tab
+ * of another workspace (all-tabs menu, a link) switches to it. */
+function wireWorkspaces(win) {
   const gBrowser = win.gBrowser;
   gBrowser.tabContainer.addEventListener("TabOpen", e => {
     if (!e.target.hasAttribute(TAB_WS_KEY)) {
       setTabWs(win, e.target, wsState(win).active);
     }
-    renderChips(win);
   });
-  gBrowser.tabContainer.addEventListener("TabClose", () =>
-    lazy.setTimeout(() => renderChips(win), 0)
-  );
   gBrowser.tabContainer.addEventListener("TabSelect", e => {
     const id = tabWs(win, e.target);
-    if (id !== wsState(win).active) {
-      activateWs(win, id); // selected from elsewhere (all-tabs menu, a link)
+    if (id !== wsState(win).active && !e.target.pinned) {
+      activateWs(win, id);
     }
   });
   for (const tab of gBrowser.tabs) {
@@ -408,6 +311,40 @@ function buildBottomBar(win) {
   }
   activateWs(win, wsState(win).active);
 }
+
+/** Ctrl B / the toggle: docked ↔ compact (the card slides over the sidebar). */
+function toggleCompact(win) {
+  const root = win.document.documentElement;
+  // how the sidebar comes back in compact: "slide" (the card slides aside,
+  // the default) or "resize" (the card narrows)
+  const mode = Services.prefs.getStringPref("ewe.sidebar.compactReveal", "slide");
+  root.setAttribute("ewe-compact-reveal", mode === "resize" ? "resize" : "slide");
+  root.toggleAttribute("ewe-compact");
+  root.removeAttribute("ewe-reveal");
+}
+
+/** Ctrl Shift S: split view with the next tab (Firefox's own split view). */
+function splitNext(win) {
+  const g = win.gBrowser;
+  const tab = g.selectedTab;
+  if (tab.splitview || tab.pinned) {
+    return;
+  }
+  const visible = g.visibleTabs.filter(t => !t.pinned);
+  const next = visible[visible.indexOf(tab) + 1] ?? visible[visible.indexOf(tab) - 1];
+  if (next && !next.splitview) {
+    g.addTabSplitView([tab, next], { insertBefore: tab, trigger: "ewe_shortcut" });
+  }
+}
+
+// what the sidebar may ask of the workspace model
+const API = {
+  state: win => wsState(win),
+  activate: (win, id) => activateWs(win, id),
+  tabWs: (win, tab) => tabWs(win, tab),
+  toggleCompact: win => toggleCompact(win),
+  splitNext: win => splitNext(win),
+};
 
 /* ---------------------------------------------------------------- launcher */
 
@@ -471,14 +408,10 @@ function decorate(win) {
   styleLauncher(win);
   addKeys(win);
   try {
-    buildRailHead(win);
+    lazy.EweSidebar.buildSidebar(win, API);
+    wireWorkspaces(win);
   } catch (e) {
-    console.error("ewe: rail head", e);
-  }
-  try {
-    buildBottomBar(win);
-  } catch (e) {
-    console.error("ewe: bottom bar", e);
+    console.error("ewe: sidebar", e);
   }
 }
 

@@ -92,3 +92,13 @@ pref("network.proxy.failover_direct", false);
 pref("network.proxy.allow_hijacking_localhost", true);
 pref("network.dns.disablePrefetch", true);
 pref("media.peerconnection.ice.proxy_only_if_behind_proxy", true);
+
+// --- The redesign (owner, 2026-12-03) ---------------------------------------
+// split view (Ctrl Shift S) and the command bar's Actions (Firefox quick actions)
+pref("browser.tabs.splitView.enabled", true);
+pref("browser.urlbar.quickactions.enabled", true);
+pref("browser.urlbar.suggest.quickactions", true);
+pref("browser.urlbar.quickactions.showInZeroPrefix", true);
+pref("browser.tabs.groups.enabled", true);
+// compact mode (Ctrl B): how the sidebar comes back — "slide" or "resize"
+pref("ewe.sidebar.compactReveal", "slide");
