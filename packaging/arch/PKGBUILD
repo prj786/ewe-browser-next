@@ -1,0 +1,35 @@
+# ewe Web for ewe's pacman repository, [ewe] (owner, 2026-12-04: ewe Web is
+# ewe's default browser, a pacman package `ewe` depends on). The same app
+# folder as the AppImage: tools/package.sh builds it, then runs makepkg on
+# this file with EWE_APPDIR pointing at the AppDir it made. Not built from
+# source here — Firefox takes an hour and 30 GB (README, "Build").
+pkgname=ewe-web
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="ewe Web, ewe's web browser: Firefox's engine in ewe's window"
+arch=(x86_64)
+url="https://github.com/prj786/ewe-web"
+license=(MPL-2.0)
+# Arch's firefox's own runtime dependencies (the same engine)
+depends=(alsa-lib at-spi2-core bash cairo dbus ffmpeg fontconfig freetype2
+         gdk-pixbuf2 glib2 glibc gtk3 hicolor-icon-theme libgcc libpulse
+         libstdc++ libx11 libxcb libxcomposite libxdamage libxext libxfixes
+         libxrandr libxss libxt mime-types nspr nss pango ttf-font)
+optdepends=('ewe-safe: fill, suggest and save passwords'
+            'ewe: workspaces that browse from your other computers (ewe Share)'
+            'hunspell-dictionary: spell checking'
+            'xdg-desktop-portal: screen sharing on Wayland')
+# the copy eep installed from the AppImage card owns the same launcher entry
+conflicts=(eep-ewe-web)
+options=(!strip !debug)
+
+package() {
+  : "${EWE_APPDIR:?tools/package.sh sets EWE_APPDIR}"
+  install -d "$pkgdir/usr/lib" "$pkgdir/usr/bin"
+  cp -a "$EWE_APPDIR/usr/lib/ewe-web" "$pkgdir/usr/lib/ewe-web"
+  # as Arch's firefox: the binary finds its folder through /proc/self/exe
+  ln -s /usr/lib/ewe-web/ewe-web "$pkgdir/usr/bin/ewe-web"
+  cp -a "$EWE_APPDIR/usr/share" "$pkgdir/usr/"
+  sed -i '/^X-AppImage-Version=/d' "$pkgdir/usr/share/applications/ewe-web.desktop"
+  install -Dm644 "$EWE_APPDIR/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

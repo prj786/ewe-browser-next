@@ -7,24 +7,25 @@ is the successor of the Electron-based
 The plan and the reasons are RFC-013 in the ewe repo
 (`docs/RFC-013-browser-engine.md`).
 
-**Status: 0.1.0-beta** (Gecko 161.0.1), an [eep](https://github.com/prj786/eep)
-app. `docs/PHASE0.md` has the gates and what was measured, `docs/FEATURES.md`
+**Status: 0.2.0-beta** (Gecko 161.0.1), ewe's browser since ewe 0.54.
+`docs/PHASE0.md` has the gates and what was measured, `docs/FEATURES.md`
 what has been built since.
 
 ## Install
 
-ewe Web is an eep app: one card, `ewe-web.eep`, attached to every
-[release](https://github.com/prj786/ewe-web/releases). Put it in
-`/Applications` (or open it in ewe Files and press Install, or
-`eep add ewe-web.eep`): eep downloads the AppImage the card names, checks
-its sha256, unpacks it once and adds ewe Web to the launcher. Updates come
-from this repository's newest release (`eep updates`, `eep update`);
-`eep remove ewe-web` takes it out. (eep 0.5 and later: the app is a folder
-in `/Applications`, and both steps ask for an administrator's password.)
+**On ewe** it is already there: the `ewe` package depends on `ewe-web` (ewe
+0.54 and later), from ewe's pacman repository [ewe], and `pacman -Syu` keeps
+it current. Its profile is its own (`~/.mozilla/ewe-web`), so it shares
+nothing with Firefox or the Electron ewe Browser.
 
-It needs what any Arch Firefox needs (nss, nspr, gtk3, ffmpeg for video:
-all on an ewe system). Its profile is its own (`~/.mozilla/ewe-web`), so it
-shares nothing with Firefox or the Electron ewe Browser.
+**On any other Arch**: each [release](https://github.com/prj786/ewe-web/releases)
+carries the pacman package (`sudo pacman -U ewe-web-*.pkg.tar.zst`), and an
+AppImage with its [eep](https://github.com/prj786/eep) card, `ewe-web.eep`:
+`eep add ewe-web.eep` (or drop it into `/Applications`) downloads the
+AppImage, checks its sha256, unpacks it once and adds ewe Web to the
+launcher. The two are one app: the package conflicts with eep's copy.
+
+It needs what any Arch Firefox needs (nss, nspr, gtk3, ffmpeg for video).
 
 ## How it is built
 
@@ -48,15 +49,18 @@ VERSION              ewe Web's version (the Gecko version is upstream.toml's)
 upstream.toml        the Firefox release and its checksum
 patches/             the patch queue (one concern per patch)
 ewe/branding/        name and icons (a modified Firefox may not be called Firefox)
-ewe/chrome/          the window: EweBrowser.sys.mjs, EweSidebar.sys.mjs, ewe.css,
-                     tokens.css, EwePeek.sys.mjs, EwePages.sys.mjs + pages.css
-                     (Firefox's own pages), EweHome.sys.mjs + home/ (the home
-                     page), EweDownloads.sys.mjs, EweRemote.sys.mjs, actors/ (Safe)
+ewe/chrome/          the window: EweBrowser.sys.mjs (theme, windows, start-up),
+                     EweCore (the sidecar), EweSidebar, EweWorkspaces +
+                     EweRemote (workspaces, ewe Share), EweSplit (split view,
+                     by dragging), EwePeek, ewe.css + tokens.css, EwePages +
+                     pages.css (Firefox's own pages), EweHome + home/ (the home
+                     page), EweDownloads, EweSafeList + EweSafePrompt + actors/
+                     (Safe)
 ewe/prefs/           ewe Web's defaults and policies
 rust/                ewe-web-core (MPL-2.0)
 mozconfig/           build configurations: dev, ci, release (PGO + LTO)
 containers/build/    the build image: Arch's own Firefox build dependencies
-packaging/           the AppImage's AppRun and launcher entry
+packaging/           the AppImage's AppRun, the launcher entry, arch/PKGBUILD
 tools/               fetch, prepare, build, package, release, try; spike/ (the chrome loader)
 tests/               Marionette driver, the feature tests, sites, DRM, bench/
 docs/                PHASE0.md, REDESIGN.md, FEATURES.md
@@ -72,7 +76,7 @@ podman build -t localhost/ewe-browser-build containers/build
 tools/prepare.sh                 # download, check sha256 + Mozilla's signature, unpack, apply
 tools/build.sh dev               # ./mach build in the container (about 50 min on 8 cores; minutes with sccache)
 (cd rust && cargo test && cargo build --release)
-tools/package.sh                 # the AppImage + ewe-web.eep in ~/.cache/ewe-browser-next/package
+tools/package.sh                 # the pacman package, the AppImage + ewe-web.eep in ~/.cache/ewe-browser-next/package
 tools/release.sh                 # the fast build: PGO + LTO, as Arch and Zen build (two builds, about 2 h)
 tools/try.sh                     # open the dev build on this desktop, its own profile
 ```

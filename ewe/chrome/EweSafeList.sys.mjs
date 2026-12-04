@@ -14,13 +14,26 @@
  * origin) and sends it to that frame only, after checking the frame still
  * has the origin the list was built for.
  *
+ * On a new-password field (a sign-up, a password change) the list offers
+ * "Use a strong password": Safe makes one, it fills every new-password field
+ * of the form, and ewe-web-core keeps it as the page's draft until the form
+ * is sent (then the save prompt asks) or the page is left without sending
+ * it (EweSafePrompt asks then, so a password Safe made is never lost).
+ *
+ * A sign-in form on a page (trigger "page", EweSafeChild) opens the list by
+ * itself, under its username field, when Safe has a login for the site —
+ * or, Safe being locked, when it had one the last time it was open (the
+ * site's high-value mark, EweSafeParent). Nothing opens for a site Safe
+ * knows nothing about.
+ *
  * Against clickjacking (as in ewe-browser): a click counts only after the
  * list has stood still 500 ms and the pointer has moved over it since.
  */
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  EweBrowser: "resource://ewe/EweBrowser.sys.mjs",
+  EweCore: "resource://ewe/EweCore.sys.mjs",
+  EweSafePrompt: "resource://ewe/EweSafePrompt.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -74,27 +87,31 @@ class SafeList {
     this.#cancelBlur();
     const ticket = ++this.ticket;
     const kind = req.kind;
-    if (kind === "new-password") {
-      this.close(actor); // "Use a strong password": the sign-up slice
-      return;
+    if (req.trigger === "page") {
+      // only over the page in view, and never over a list someone asked for
+      const browser = actor.browser();
+      if (!browser || this.win.gBrowser.selectedBrowser !== browser || (this.req && this.req.trigger !== "page")) {
+        return;
+      }
     }
     let menu;
     try {
-      menu = await lazy.EweBrowser.core.request("safe.menu", { origin, kind });
+      menu = await lazy.EweCore.request("safe.menu", { origin, kind });
     } catch {
       menu = { state: "unavailable", logins: [] };
     }
     if (ticket !== this.ticket || actor.origin() !== origin) {
       return; // a newer open, or the frame navigated meanwhile
     }
-    const rows = this.#rows(menu, req.trigger);
     const { EweSafe } = ChromeUtils.importESModule("resource://ewe/actors/EweSafeParent.sys.mjs");
+    const rows = this.#rows(menu, req.trigger, kind, EweSafe.knownSite(origin));
     EweSafe.lastOffer = { origin, kind, field: req.field, state: menu.state, logins: menu.logins };
     if (!rows.length) {
       this.close(actor);
       return;
     }
-    this.req = { actor, origin, kind, field: req.field, rect: req.rect, menu, rows, filtered: rows, selected: -1, ticket };
+    const head = req.trigger === "page" ? `Sign in to ${displayHost(origin)} with Safe` : null;
+    this.req = { actor, origin, kind, trigger: req.trigger, head, field: req.field, rect: req.rect, menu, rows, filtered: rows, selected: -1, ticket };
     this.#render();
     this.#show();
   }
@@ -137,6 +154,9 @@ class SafeList {
       return;
     }
     const q = text.trim().toLowerCase();
+    if (r.kind === "new-password") {
+      return; // typing a password of one's own: the offer stays until it is left
+    }
     r.filtered = !q
       ? r.rows
       : r.rows.filter(row => row.type !== "login" || `${row.login.title} ${row.login.username}`.toLowerCase().includes(q));
@@ -189,8 +209,28 @@ class SafeList {
 
   /* ---- rows ----------------------------------------------------------- */
 
-  #rows(menu, trigger) {
+  #rows(menu, trigger, kind, known) {
     const rows = [];
+    const generate = { type: "generate", label: "Use a strong password", sub: "Safe keeps it for this site" };
+    if (kind === "new-password") {
+      if (menu.state === "ready" || menu.state === "empty") {
+        rows.push(generate, { type: "app", label: "Open Safe" });
+      } else if (menu.state === "locked") {
+        rows.push(generate, { type: "unlock", label: "Unlock Safe" });
+      } else if (trigger === "key") {
+        rows.push({ type: "note", label: menu.state === "not-set-up" ? "Safe is not set up yet" : "Safe is not running" });
+      }
+      return rows;
+    }
+    if (trigger === "page") {
+      // by itself only with something to offer: this site's logins
+      if (menu.state === "ready") {
+        rows.push(...menu.logins.map(login => ({ type: "login", login })));
+      } else if (menu.state === "locked" && known) {
+        rows.push({ type: "unlock", label: "Unlock Safe" });
+      }
+      return rows;
+    }
     if (menu.state === "ready") {
       for (const login of menu.logins) {
         rows.push({ type: "login", login });
@@ -219,12 +259,19 @@ class SafeList {
     const r = this.req;
     const doc = this.win.document;
     this.box.replaceChildren(
+      ...(r.head ? [el(doc, "div", { class: "ewe-safe-head", "aria-hidden": "true" }, [r.head])] : []),
       ...r.filtered.map((row, i) => {
         const selected = i === r.selected;
         if (row.type === "login") {
           return el(doc, "div", { class: "ewe-safe-row login", role: "option", "data-i": i, selected, "aria-selected": selected ? "true" : "false" }, [
             el(doc, "span", { class: "title" }, [row.login.title || row.login.username || "Login"]),
             el(doc, "span", { class: "user" }, [row.login.username || ""]),
+          ]);
+        }
+        if (row.sub) {
+          return el(doc, "div", { class: `ewe-safe-row ${row.type}`, role: "option", "data-i": i, selected, "aria-selected": selected ? "true" : "false" }, [
+            el(doc, "span", { class: "title" }, [row.label]),
+            el(doc, "span", { class: "user" }, [row.sub]),
           ]);
         }
         return el(doc, "div", { class: `ewe-safe-row ${row.type}`, role: row.type === "note" ? "note" : "option", "data-i": i, selected }, [row.label]);
@@ -299,6 +346,31 @@ class SafeList {
     }
   }
 
+  /** "Use a strong password": Safe makes it, every new-password field of
+   * the form gets it, and the core keeps it as this page's draft. */
+  async #generate(actor, origin) {
+    let reply;
+    try {
+      reply = await lazy.EweCore.request("safe.generate", { origin });
+    } catch (e) {
+      reply = { ok: false, message: String(e?.message ?? e) };
+    }
+    this.close(actor);
+    if (!reply?.ok) {
+      return;
+    }
+    // the frame must still show the page the password was made for
+    if (actor.origin() !== origin) {
+      lazy.EweCore.request("safe.draft_drop", { draftId: reply.draftId }).catch(() => {});
+      return;
+    }
+    actor.sendAsyncMessage("ewe:safe-fill", { kind: "new-password", password: reply.password });
+    const browser = actor.browser();
+    if (browser) {
+      lazy.EweSafePrompt.for(this.win).trackDraft(browser, reply.draftId, origin);
+    }
+  }
+
   async #activate(row) {
     const r = this.req;
     if (!r) {
@@ -307,15 +379,19 @@ class SafeList {
     const { actor, origin } = r;
     if (row.type === "app") {
       this.close(actor);
-      lazy.EweBrowser.core.request("safe.open_app").catch(() => {});
+      lazy.EweCore.request("safe.open_app").catch(() => {});
       return;
     }
     if (row.type === "unlock") {
       this.close(actor);
-      await lazy.EweBrowser.core.request("safe.unlock").catch(() => null);
+      await lazy.EweCore.request("safe.unlock").catch(() => null);
       if (actor.origin() === origin) {
         actor.sendAsyncMessage("EweSafe:Open", { op: "key" }); // the list again, unlocked
       }
+      return;
+    }
+    if (row.type === "generate") {
+      await this.#generate(actor, origin);
       return;
     }
     if (row.type !== "login") {
@@ -324,7 +400,7 @@ class SafeList {
     const field = r.kind === "otp" ? "otp" : "password";
     let reply;
     try {
-      reply = await lazy.EweBrowser.core.request("safe.reveal", { origin, id: row.login.id, field });
+      reply = await lazy.EweCore.request("safe.reveal", { origin, id: row.login.id, field });
     } catch (e) {
       reply = { ok: false, message: String(e.message || e) };
     }
@@ -339,6 +415,15 @@ class SafeList {
         : { kind: "login", username: reply.username ?? "", password: reply.value };
     this.close(actor);
     actor.sendAsyncMessage("ewe:safe-fill", fill);
+  }
+}
+
+/** The host as people say it (no `www.`). */
+function displayHost(origin) {
+  try {
+    return new URL(origin).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
   }
 }
 

@@ -54,8 +54,8 @@ const GLYPH = {
   lock: "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z M7 11V7a5 5 0 0 1 10 0v4",
   globe: "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0 M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20 M2 12h20",
   search: "M3 11a8 8 0 1 0 16 0 8 8 0 1 0-16 0 M21 21l-4.34-4.34",
-  // two panes side by side; a person (the ewe account, signed out)
-  split: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M12 3v18",
+  // a person (the ewe account, signed out); another computer (ewe Share)
+  monitor: "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 21h8 M12 17v4",
   user: "M18 20a6 6 0 0 0-12 0 M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0",
 };
 
@@ -119,8 +119,10 @@ export function reducedMotion(win) {
 
 /**
  * api: { state(win), activate(win, id), tabWs(win, tab), colour(ws),
- *        newWorkspace(win), toggleCompact(win), splitView(win),
- *        openBeside(win, open), account(), manageAccount() }
+ *        newWorkspace(win), closeWorkspace(win, id), remoteChoices(opts),
+ *        newRemoteWorkspace(win, computer), tunnelState(id), retryRemote(win),
+ *        toggleCompact(win), splitView(win), openBeside(win, open),
+ *        account(), manageAccount() }
  */
 export function buildSidebar(win, api) {
   const doc = win.document;
@@ -132,8 +134,7 @@ export function buildSidebar(win, api) {
   const top = el(doc, "div", { id: "ewe-top" }, [
     button(doc, "ewe-toggle", "Hide sidebar (Ctrl B)", "sidebar", () => api.toggleCompact(win)),
     el(doc, "span", { class: "ewe-spacer" }),
-    // split view had no way in that could be seen (owner, 2026-12-03)
-    button(doc, "ewe-split", "Split view (Ctrl Shift S)", "split", () => api.splitView(win)),
+    // split view is a drag now: a tab onto the page (EweSplit.sys.mjs)
     button(doc, "ewe-back", "Back (Alt ←)", "back", () => gBrowser.goBack()),
     button(doc, "ewe-forward", "Forward (Alt →)", "forward", () => gBrowser.goForward()),
     button(doc, "ewe-reload", "Reload (Ctrl R)", "reload", () => gBrowser.reload()),
@@ -173,6 +174,8 @@ export function buildSidebar(win, api) {
   const title = el(doc, "div", { id: "ewe-ws-title" });
   const clear = el(doc, "button", { id: "ewe-clear", class: "ewe-text-btn", title: "Close today's tabs", on: { click: () => clearToday(win, api) } }, ["Clear"]);
   const wsHead = el(doc, "div", { id: "ewe-ws-head" }, [el(doc, "span", { id: "ewe-ws-dot", "aria-hidden": "true" }), title, clear]);
+  // a remote workspace says where it browses from, and how that is going
+  const remoteLine = el(doc, "div", { id: "ewe-ws-remote", role: "status", hidden: true });
   const newTab = el(doc, "button", { id: "ewe-newtab", class: "ewe-row", title: "New tab (Ctrl T)", on: { click: () => commandBar(win) } }, [
     glyph(doc, "plus"),
     el(doc, "span", {}, ["New tab"]),
@@ -196,7 +199,7 @@ export function buildSidebar(win, api) {
     button(doc, "ewe-more", "Library: bookmarks, history, downloads, settings", "library", e => openMore(win, e.currentTarget)),
     dots,
     el(doc, "span", { class: "ewe-btn-space", "aria-hidden": "true" }),
-    button(doc, "ewe-ws-add", "New workspace", "plus", () => api.newWorkspace(win)),
+    button(doc, "ewe-ws-add", "New workspace", "plus", e => openNewWorkspace(win, e.currentTarget, api)),
   ]);
 
   const head = el(doc, "div", { id: "ewe-sidebar-head" }, [top, address]);
@@ -209,7 +212,7 @@ export function buildSidebar(win, api) {
   tabs.after(bottom);
   // the workspace's head and New tab sit between the site grid and today's
   // tabs, inside Firefox's tab strip (its code never walks the strip's children)
-  const rows = el(doc, "div", { id: "ewe-rows" }, [wsHead, newTab]);
+  const rows = el(doc, "div", { id: "ewe-rows" }, [wsHead, remoteLine, newTab]);
   doc.getElementById("tabbrowser-arrowscrollbox").before(rows);
 
   // the command bar's footer, twice: under the rows (inside Firefox's view,
@@ -230,31 +233,9 @@ export function buildSidebar(win, api) {
   });
   gBrowser.tabContainer.addEventListener("TabSelect", () => updateAddress(win));
   updateAddress(win);
-  // the split button says whether the page in view is half of a pair
-  for (const ev of ["TabSelect", "SplitViewCreated", "SplitViewRemoved", "TabPinned", "TabUnpinned"]) {
-    gBrowser.tabContainer.addEventListener(ev, () => win.requestAnimationFrame(() => updateSplit(win)));
-  }
-  updateSplit(win);
   renderAccount(win, api);
   addKeys(win, api);
   wireCompact(win);
-}
-
-/** The split button: lit while the page in view is half of a pair (it then
- * goes back to one page); off for a pinned site, which Firefox does not split. */
-function updateSplit(win) {
-  const btn = win.document.querySelector("#ewe-top .ewe-split");
-  const tab = win.gBrowser.selectedTab;
-  if (!btn || !tab) {
-    return;
-  }
-  const paired = !!tab.splitview;
-  const label = paired ? "Back to one page (Ctrl Shift S)" : "Split view (Ctrl Shift S)";
-  btn.toggleAttribute("active", paired);
-  btn.setAttribute("aria-pressed", paired ? "true" : "false");
-  btn.toggleAttribute("disabled", tab.pinned && !tab.ewePeekParent);
-  btn.title = label;
-  btn.setAttribute("aria-label", label);
 }
 
 /* ---------------------------------------------------------------- account */
@@ -390,7 +371,9 @@ function wireCompact(win) {
 
 /* ---------------------------------------------------------------- switch */
 
-/** The bottom row's marks (one per workspace, in its colour) and the name. */
+/** The bottom row's marks (one per workspace, in its colour; a ring for one
+ * that browses from another computer), the name, and a remote workspace's
+ * line. A right click on a mark offers to close that workspace. */
 export function renderSwitch(win, api) {
   const doc = win.document;
   const dots = doc.querySelector("#ewe-bottom .ewe-ws-dots");
@@ -399,23 +382,150 @@ export function renderSwitch(win, api) {
   }
   const s = api.state(win);
   const i = Math.max(0, s.list.findIndex(w => w.id === s.active));
-  dots.replaceChildren(...s.list.map((w, k) =>
-    el(doc, "button", {
+  dots.replaceChildren(...s.list.map((w, k) => {
+    const where = w.remote ? ` · browses from ${w.remote.name}` : "";
+    return el(doc, "button", {
       class: "ewe-ws-dot",
       role: "tab",
       "aria-selected": k === i ? "true" : "false",
-      "aria-label": `${w.name} workspace`,
-      title: `${w.name} (Alt ${k + 1})`,
+      "aria-label": `${w.name} workspace${where}`,
+      title: `${w.name}${where} (Alt ${k + 1})`,
       tabindex: k === i ? "0" : "-1",
       active: k === i,
+      remote: !!w.remote,
       style: `--dot: ${api.colour(w)}`,
-      on: { click: () => api.activate(win, w.id) },
-    }, [el(doc, "span", { class: "dot" })])
-  ));
+      on: {
+        click: () => api.activate(win, w.id),
+        contextmenu: e => {
+          e.preventDefault();
+          openWorkspaceMenu(win, e.currentTarget, w, api);
+        },
+      },
+    }, [el(doc, "span", { class: "dot" })]);
+  }));
+  const ws = s.list[i];
   const title = doc.getElementById("ewe-ws-title");
   if (title) {
-    title.textContent = s.list[i]?.name ?? "";
+    title.textContent = ws?.name ?? "";
   }
+  doc.documentElement.toggleAttribute("ewe-ws-remote", !!ws?.remote);
+  renderRemoteLine(win, ws, api);
+}
+
+/** "Browsing from emoh", "Connecting to emoh…", or why it cannot, with
+ * Try again (the tunnel is ewe-remote's; EweWorkspaces keeps its state). */
+function renderRemoteLine(win, ws, api) {
+  const doc = win.document;
+  const line = doc.getElementById("ewe-ws-remote");
+  if (!line) {
+    return;
+  }
+  if (!ws?.remote) {
+    line.hidden = true;
+    line.replaceChildren();
+    return;
+  }
+  const name = ws.remote.name;
+  const t = api.tunnelState(ws.remote.id);
+  const phase = t?.phase ?? "connecting";
+  const text = {
+    ready: `Browsing from ${name}`,
+    connecting: `Connecting to ${name}…`,
+    idle: `Connecting to ${name}…`,
+    failed: failureText(t?.error, name),
+  }[phase];
+  const kids = [glyph(doc, "monitor"), el(doc, "span", { class: "text", title: phase === "failed" && t?.message ? t.message : text }, [text])];
+  if (phase === "failed") {
+    kids.push(el(doc, "button", { class: "ewe-text-btn", on: { click: () => api.retryRemote(win) } }, ["Try again"]));
+  }
+  line.replaceChildren(...kids);
+  line.setAttribute("phase", phase);
+  line.hidden = false;
+}
+
+/** Short enough for the sidebar; whose problem it is (ewe-browser's
+ * remoteFailure). The whole message is the line's tooltip. */
+function failureText(error, name) {
+  if (error === "not-sharing") {
+    return `${name} isn’t sharing`;
+  }
+  if (error === "not-paired" || error === "not-allowed") {
+    return `${name} doesn’t accept this PC`;
+  }
+  if (error === "no-remote") {
+    return "ewe Remote isn’t installed";
+  }
+  return `Can’t reach ${name}`;
+}
+
+/** The + button: a new workspace; with ewe Share, also one that browses
+ * from another of your computers. With no other computer it just makes one. */
+async function openNewWorkspace(win, anchor, api) {
+  const private_ = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+  const choices = private_ ? [] : await api.remoteChoices({ wait: 600 });
+  if (!choices.length) {
+    api.newWorkspace(win);
+    return;
+  }
+  const doc = win.document;
+  doc.getElementById("ewe-new-ws-menu")?.remove();
+  const menu = doc.createXULElement("menupopup");
+  menu.id = "ewe-new-ws-menu";
+  const item = (label, run, { note = null, disabled = false, cls = null } = {}) => {
+    const m = doc.createXULElement("menuitem");
+    m.setAttribute("label", label);
+    if (note) {
+      m.setAttribute("acceltext", note);
+    }
+    if (cls) {
+      m.className = cls;
+    }
+    if (disabled || !run) {
+      m.setAttribute("disabled", "true");
+    } else {
+      m.addEventListener("command", run);
+    }
+    menu.append(m);
+  };
+  item("New workspace", () => api.newWorkspace(win));
+  menu.append(doc.createXULElement("menuseparator"));
+  item("Browse from another computer", null, { cls: "ewe-menu-note" });
+  const existing = api.state(win).list;
+  for (const c of choices) {
+    const has = existing.some(w => w.remote?.id === c.id);
+    const note = !c.usable ? "not sharing" : !c.online ? "offline" : has ? "open" : null;
+    item(c.name, () => api.newRemoteWorkspace(win, c), { note, disabled: !c.usable });
+  }
+  doc.getElementById("mainPopupSet").append(menu);
+  menu.openPopup(anchor, "before_end");
+}
+
+/** A mark's menu: close that workspace (and its tabs). The last workspace of
+ * this computer stays. */
+function openWorkspaceMenu(win, anchor, ws, api) {
+  const doc = win.document;
+  doc.getElementById("ewe-ws-menu")?.remove();
+  const menu = doc.createXULElement("menupopup");
+  menu.id = "ewe-ws-menu";
+  const s = api.state(win);
+  if (ws.remote) {
+    const note = doc.createXULElement("menuitem");
+    note.setAttribute("label", `Browses from ${ws.remote.name}`);
+    note.setAttribute("disabled", "true");
+    note.className = "ewe-menu-note";
+    menu.append(note, doc.createXULElement("menuseparator"));
+  }
+  const close = doc.createXULElement("menuitem");
+  close.setAttribute("label", "Close workspace");
+  const last = !ws.remote && s.list.filter(w => !w.remote).length < 2;
+  if (last) {
+    close.setAttribute("disabled", "true");
+  } else {
+    close.addEventListener("command", () => api.closeWorkspace(win, ws.id));
+  }
+  menu.append(close);
+  doc.getElementById("mainPopupSet").append(menu);
+  menu.openPopup(anchor, "before_start");
 }
 
 /** The frame's glow and the dot by the name take the workspace's colour; it fades. */
@@ -606,8 +716,10 @@ function showToast(win, text, action, run) {
     return;
   }
   lazy.clearTimeout(toastTimer);
-  const btn = el(doc, "button", { class: "ewe-text-btn", on: { click: () => { toast.hidden = true; run(); } } }, [action]);
-  toast.replaceChildren(el(doc, "span", {}, [text]), btn);
+  const btn = action
+    ? [el(doc, "button", { class: "ewe-text-btn", on: { click: () => { toast.hidden = true; run(); } } }, [action])]
+    : [];
+  toast.replaceChildren(el(doc, "span", {}, [text]), ...btn);
   toast.hidden = false;
   toastTimer = lazy.setTimeout(() => (toast.hidden = true), 5000);
 }
@@ -658,10 +770,21 @@ function addKeys(win, api) {
     const k = doc.createXULElement("key");
     k.id = id;
     k.setAttribute("modifiers", modifiers);
-    k.setAttribute("key", key);
+    k.setAttribute(key.startsWith("VK_") ? "keycode" : "key", key);
     k.addEventListener("command", run);
     keyset.append(k);
   };
+  // the next / the previous workspace (the Electron ewe Browser's keys; ewe's
+  // four-finger swipe sends them to this window, hyprland.lua)
+  const step = by => {
+    const s = api.state(win);
+    const i = s.list.findIndex(w => w.id === s.active) + by;
+    if (i >= 0 && i < s.list.length) {
+      api.activate(win, s.list[i].id);
+    }
+  };
+  add("ewe-key-ws-next", "accel,alt", "VK_RIGHT", () => step(1));
+  add("ewe-key-ws-prev", "accel,alt", "VK_LEFT", () => step(-1));
   for (let n = 1; n <= 9; n++) {
     add(`ewe-key-ws-${n}`, "alt", String(n), () => {
       const s = api.state(win);
