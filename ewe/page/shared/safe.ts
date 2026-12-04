@@ -8,7 +8,7 @@ export type SafeField = 'username' | 'password' | 'code'
 export type SafeMenuState = 'ready' | 'empty' | 'locked' | 'not-set-up' | 'unavailable'
 export type SafePromptMode = 'save' | 'update'
 export type SafePromptAction = 'save' | 'update' | 'never' | 'dismiss' | 'unlock'
-export type SafeTrigger = 'icon' | 'click' | 'key' | 'focus'
+export type SafeTrigger = 'icon' | 'click' | 'key' | 'focus' | 'page'
 export type SafeSuggestKey = 'ArrowDown' | 'ArrowUp' | 'Enter' | 'Escape'
 
 export interface SafeLogin {
@@ -249,7 +249,7 @@ export function isSafeSuggestState(value: unknown): value is SafeSuggestState {
 
 const FIELD_KINDS = new Set<string>(['login', 'new-password', 'otp'])
 const FIELDS = new Set<string>(['username', 'password', 'code'])
-const TRIGGERS = new Set<string>(['icon', 'click', 'key', 'focus'])
+const TRIGGERS = new Set<string>(['icon', 'click', 'key', 'focus', 'page'])
 const SUGGEST_KEYS = new Set<string>(['ArrowDown', 'ArrowUp', 'Enter', 'Escape'])
 const SHEET_ACTIONS = new Set<string>(['save', 'pick', 'native', 'unlock', 'cancel'])
 

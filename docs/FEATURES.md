@@ -1,15 +1,180 @@
-# Reliable and useful — what was added on 2026-12-03
+# What ewe Web does, and how — the waves since Phase 0
 
-The owner, with the redesign in place: sites said "you are using an older
-browser"; Settings did not match the browser; split view and "Alt-click as a
-popup view" were wanted; pages loaded slowly. "The same approach Zen is
-using" — Zen is a Firefox fork too, so its source was read for each point
-(github.com/zen-browser/desktop, on Firefox 161.0.1 like this tree).
+`docs/REDESIGN.md` is the look. This file is how each feature is built, how
+it is tested, and what is next. Newest first.
 
-`docs/REDESIGN.md` is the look. This file is how each of these is built,
-how it is tested, and what is next.
+## 0.2.0-beta: ewe's browser, ewe Share, split by dragging, Safe that offers — 2026-12-04
 
-## ewe Web, its home page, its downloads, an eep app — the same evening
+The owner: "ewe web becomes main default browser for ewe, so we need sharing
+feature in here too. like if we are connected to ewe share we can use remote
+pc ewe web with separated workspace. also it needs a bit refactor. i want
+split view with drag and dropping not with button click. als we need to work
+on popups better safe integration like asking to save into safe. suggest
+password, if he sees or recognise safe suggestion for login with it." Asked,
+and answered: ewe Web is a **pacman package in [ewe]** that `ewe` depends on
+(not only the eep card), and it is released when done.
+
+### ewe's browser
+
+`tools/package.sh` now also makes `ewe-web-<ver>-1-x86_64.pkg.tar.zst`
+(`packaging/arch/PKGBUILD`, makepkg on the same AppDir as the AppImage):
+`/usr/lib/ewe-web`, `/usr/bin/ewe-web`, the launcher entry, the icons, Arch
+Firefox's own runtime dependencies. It conflicts with `eep-ewe-web` (the copy
+eep installed from the card: the same launcher entry), and both use the same
+profile, `~/.mozilla/ewe-web`. The release carries it beside the AppImage and
+the card; ewe-repo's publish takes it from there. ewe 0.54 depends on it,
+seeds it as the default browser and moves a default (and a dock pin) that was
+on the Electron ewe Browser over once.
+
+**Every package gets a new build ID** (`application.ini`): Firefox keeps
+compiled chrome scripts in the profile until the build ID changes, so a
+release from the same engine build would have run the last release's ewe
+JavaScript under the new CSS.
+
+`--ewe-remote-workspace <computer>` (an id or a name) opens that computer's
+workspace: ewe's Remote page calls it. A command-line handler of ewe's own,
+registered at start-up (`EweBrowser.sys.mjs`, category `a-ewe`, before
+Firefox's); a running ewe Web gets the flag from the second launch and opens
+no window of its own. Ctrl Alt → / ← are the next / previous workspace (the
+Electron browser's keys): ewe's four-finger swipe sends them to the window.
+
+### Workspaces from another computer (ewe Share)
+
+The + in the bottom row: with ewe Remote paired to another of your computers
+it is a menu — New workspace, then "Browse from another computer": each
+paired computer, greyed with "not sharing" where sharing is off. Picked, a
+workspace named after it opens; everything its tabs load leaves from that
+computer, through the SSH tunnel ewe Remote opens (`ewe-remote tunnel`). It
+has its own cookies and sign-ins (one Firefox container per computer). Its
+mark in the bottom row is a ring, and under its name a quiet line says
+"Browsing from work-pc", "Connecting to work-pc…", or why not ("Can’t reach
+work-pc", "work-pc isn’t sharing") with Try again. Right-click a mark: Close
+workspace.
+
+How:
+
+- **The sidecar** (`rust/crates/core/src/remote.rs`): `remote.status` and
+  `remote.tunnel` run `ewe-remote` (EWE_REMOTE_BIN, else PATH, `~/.local/bin`,
+  `/usr/bin`) with a timeout, and keep what the Electron browser kept: safe
+  ids, cleaned names, a paired computer of unknown sharing counted as worth a
+  try, only a loopback SOCKS address.
+- **Fail closed from the first moment** (`EweRemote.sys.mjs`): every remote
+  container is remembered in the pref `ewe.remote.containers` and bound in
+  `init()`, which `ewe.cfg` runs before any window or restored tab. Until a
+  tunnel is set its requests go to a port nothing listens on; host names are
+  resolved on the far side; DNS prefetch is off while any remote container
+  exists (Phase 0's G7 spike, `tests/spike_remote.py`, still 8/8).
+- **The container decides the workspace** (`EweWorkspaces.sys.mjs`): a remote
+  container's tab is only ever in its computer's workspace, a local tab never
+  in a remote one. New tabs made while a remote workspace is in view — Ctrl
+  T, the command bar, New tab — get its container (`gBrowser.addTab`
+  wrapped: only when nobody named a container; restored tabs and links from
+  other apps, `fromExternal`, keep theirs, so a link from another app opens
+  in the last local workspace).
+- **The tunnel**: opened when the workspace comes into view; a remote tab
+  whose load hits the proxy (no tunnel yet, or a dead one) asks for it again
+  and reloads. A tunnel that fails again within 5 seconds of opening is
+  reported, not retried: ewe-remote once handed back a port that no longer
+  answered, and the browser asked 118 times in a row.
+- `ewe-remote` is never run by a test: `tests/marionette.py` points
+  EWE_REMOTE_BIN at nothing unless a test brings its own stand-in.
+
+Test: `python3 tests/remote_ws.py <binary> <out> [dark|light]` — 11 checks
+against a stand-in ewe-remote, a SOCKS5 server and a trap for direct
+connections: the menu (this computer not offered, a non-sharing one greyed),
+the workspace and its line, new tabs through the tunnel with names sent as
+names and nothing at the trap, a link from another app staying local, Home
+local, a dead tunnel reopened on a new port, a refusal reported with nothing
+going direct, no remote name looked up here, the binding and the workspaces
+after a restart, and the command-line flag.
+
+**Found on the way — workspaces were lost on every restart** (in 0.1.0 too):
+tabs got their workspace when they opened, before session restore had put
+their saved one back, and the window's list was read before it came back.
+Both are read again on SessionStore's `SSWindowRestored`.
+
+### Split view: drag a tab onto the page
+
+The split button is gone. Drag a tab from the sidebar onto the page: over
+the page, the page you were on is in view again (Firefox selects a tab as it
+is pressed), and the half under the pointer lights up — a raised pane with a
+thin accent edge, "Open here". Drop it: the two side by side, in that order.
+Dropped on a pair, it takes the place of the pane under it (that tab goes
+back to the list). A pinned site dropped beside a page opens as a tab of its
+own; the pin stays. Ctrl ⇧ S and the command bar's ⇧ ↵ still work.
+
+Before, a tab dropped on the page was torn off into a new window (Firefox's
+detach, for any drop away from the tab strip).
+
+How (`EweSplit.sys.mjs`, section 2m of `ewe.css`): a drop zone over the
+page, hidden and taking nothing until a tab drag starts. Firefox's tab strip
+stops `dragstart` where it handles it, so the zone listens on the way down
+and takes the tab from the event's target; it remembers the tab that was in
+view before the press, re-selects it when the drag comes over the page, and
+gives the dragged one back if the drag returns to the sidebar (a plain
+reorder is as before). Any drag end, drop or mouse button clears it.
+
+Test: `python3 tests/split_drag.py <binary> <out> [dark|light]` — 8 checks
+with the DOM events of a real drag (headless has no system drag session):
+no button, the zone idle; the side shown (and the page that was in view
+back); a drop on the right pairs, with no new window; a drop on a pair
+replaces that pane; no zone for the page itself, its other half or over a
+pinned site; a pinned site opens beside; an abandoned drag leaves nothing.
+
+### Safe, when it can help
+
+- **Signing in**: a page with a sign-in form, on a site Safe has a login
+  for, gets Safe's list by itself, under the username field — "Sign in to
+  github.com with Safe", the logins, a pick fills both fields. It never
+  takes the focus: typing goes on in the page, and the list filters as you
+  type. A site Safe knows nothing about gets nothing; with Safe locked, a
+  site it had a login for (its high-value mark) says "Unlock Safe".
+  How: Gecko sends its own `DOMFormHasPassword`, `DOMInputPasswordAdded` and
+  `DOMPossibleUsernameInputAdded` whatever Firefox's password manager is
+  doing; they start the page script (as a press or a key does) and it looks
+  for a sign-in field once per page (`scanForLogin`, trigger `page`).
+- **Signing up**: a new-password field offers "Use a strong password" —
+  Safe's `generate` (20 characters), into every new-password field of the
+  form. The sidecar keeps it as the page's draft (15 minutes, never in the
+  window): the form being sent asks "Save this login to Safe?" as before;
+  the page being left, or its tab closed, without sending it asks too, with
+  the username typed next to it. A password typed over Safe's drops the
+  draft.
+- The prompt's grammar is unchanged (Save / Not now / Never for this site,
+  Update, Unlock and save); "Never" is about saving only — Safe still lists
+  that site's logins on its sign-in form.
+
+Test: `python3 tests/safe_suggest.py <binary>` — 10 checks against a fake
+Safe on two origins: the list by itself (and the focus left alone), the
+pick, nothing on an unknown site, Unlock Safe when locked on a known one and
+nothing elsewhere, the strong password offered and filled, the sign-up
+saved with its username, the draft asking when the page is left, a typed
+password not taken for Safe's, no password in any prompt.
+
+### The refactor
+
+`EweBrowser.sys.mjs` had grown into everything. It is now the theme, the
+window decoration and start-up; the rest are modules of their own:
+`EweCore` (the sidecar link; listeners per event), `EweWorkspaces` (the
+model, remote workspaces, restore, the command line), `EweSplit` (both ways
+into split view). `EweBrowser.core`, `workspaces`, `activate` and
+`newWorkspace` keep their names for the tests.
+
+Every suite passes on the package itself (unpacked, as installed): redesign
+18, window 14, peek 17, home 18, downloads 17, pages 11, split 8, remote 11,
+Safe fill 7, save 7, suggest 10, the remote spike 8; `cargo test` 20.
+
+### Next
+
+- Firefox's own proxy error page in a remote tab that cannot connect says
+  "contact your network administrator": ewe's own page, naming the computer.
+- eep's catalog still lists ewe Web as an AppImage; its index only knows
+  Arch's own repositories, not [ewe].
+- Drag a link (not only a tab) onto the page to open it beside.
+
+## 0.1.0-beta, 2026-12-03
+
+### ewe Web, its home page, its downloads, an eep app — the same evening
 
 The owner: "add home page ewe like one simple with search bar and most
 visited webpages, also its own download view which will work with dock.
@@ -303,7 +468,7 @@ in the scope of EwePages). History has no "Import to ewe Browser" promo and
 no fox in its empty state. In compact and in fullscreen the panel, not the
 page, is what sits next to the sidebar.
 
-**The split button.** In the sidebar's top row, before Back. Lit while the
+**The split button** (gone in 0.2.0-beta: a tab dragged onto the page). In the sidebar's top row, before Back. Lit while the
 page in view is half of a pair; pressed again it goes back to one page.
 
 **The ewe account.** Who is signed in to ewe is shown by a button at the

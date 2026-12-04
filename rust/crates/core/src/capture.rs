@@ -115,27 +115,50 @@ impl Drop for Capture {
     }
 }
 
-#[derive(Default)]
+/// A sign-up's generated password, kept here (not in the window) from the
+/// moment Safe makes it until the form is sent, the page is left, or this
+/// long has passed: then it becomes a capture, or is wiped.
+pub const DRAFT_TTL: Duration = Duration::from_secs(15 * 60);
+
 pub struct Captures {
     map: Mutex<HashMap<String, Capture>>,
     next: Mutex<u64>,
+    ttl: Duration,
+    prefix: &'static str,
+}
+
+impl Default for Captures {
+    fn default() -> Self {
+        Captures::with_ttl(TTL, "p")
+    }
 }
 
 impl Captures {
+    pub fn with_ttl(ttl: Duration, prefix: &'static str) -> Self {
+        Captures { map: Mutex::default(), next: Mutex::default(), ttl, prefix }
+    }
+
     pub fn put(&self, c: Capture) -> String {
         let mut n = self.next.lock().unwrap();
         *n += 1;
-        let id = format!("p{}-{}", *n, std::process::id());
+        let id = format!("{}{}-{}", self.prefix, *n, std::process::id());
         let mut map = self.map.lock().unwrap();
-        map.retain(|_, c| c.at.elapsed() < TTL);
+        map.retain(|_, c| c.at.elapsed() < self.ttl);
         map.insert(id.clone(), c);
         id
     }
 
     pub fn take(&self, id: &str) -> Option<Capture> {
         let mut map = self.map.lock().unwrap();
-        map.retain(|_, c| c.at.elapsed() < TTL);
+        map.retain(|_, c| c.at.elapsed() < self.ttl);
         map.remove(id)
+    }
+
+    /// Change a kept one in place (a draft's username as it is typed).
+    pub fn update(&self, id: &str, f: impl FnOnce(&mut Capture)) -> bool {
+        let mut map = self.map.lock().unwrap();
+        map.retain(|_, c| c.at.elapsed() < self.ttl);
+        map.get_mut(id).map(f).is_some()
     }
 
     pub fn put_back(&self, id: &str, c: Capture) {
@@ -203,5 +226,23 @@ mod tests {
         let c = caps.take(&id).expect("there");
         assert!(prompt_json(&id, &c, "a.example", false).to_string().find("secret").is_none());
         assert!(caps.take(&id).is_none(), "taken once");
+    }
+
+    #[test]
+    fn drafts_take_a_username_and_expire() {
+        let drafts = Captures::with_ttl(Duration::from_millis(50), "d");
+        let id = drafts.put(Capture {
+            origin: "https://a.example".into(),
+            kind: Kind::Signup,
+            username: String::new(),
+            password: "made-by-safe".into(),
+            decision: None,
+            at: Instant::now(),
+        });
+        assert!(id.starts_with('d'));
+        assert!(drafts.update(&id, |c| c.username = "sam".into()));
+        std::thread::sleep(Duration::from_millis(80));
+        assert!(!drafts.update(&id, |c| c.username = "kim".into()), "expired");
+        assert!(drafts.take(&id).is_none());
     }
 }

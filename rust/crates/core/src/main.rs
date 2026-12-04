@@ -13,6 +13,7 @@
 
 mod account;
 mod capture;
+mod remote;
 mod safe;
 mod theme;
 
@@ -85,6 +86,50 @@ static CAPTURES: std::sync::OnceLock<capture::Captures> = std::sync::OnceLock::n
 
 fn captures() -> &'static capture::Captures {
     CAPTURES.get_or_init(capture::Captures::default)
+}
+
+static DRAFTS: std::sync::OnceLock<capture::Captures> = std::sync::OnceLock::new();
+
+/// Sign-ups' generated passwords, until the form is sent or the page left.
+fn drafts() -> &'static capture::Captures {
+    DRAFTS.get_or_init(|| capture::Captures::with_ttl(capture::DRAFT_TTL, "d"))
+}
+
+/// The length of a password Safe suggests (ewe-browser's GENERATE_LENGTH).
+const GENERATE_LENGTH: u64 = 20;
+
+/// "Use a strong password": Safe makes one, it is kept here as the page's
+/// draft, and it goes back once, for the fill. Safe need not be unlocked to
+/// make one; it must be set up.
+fn safe_generate(origin: &str) -> Value {
+    if safe::origin_parts(origin).is_none() {
+        return json!({ "ok": false, "message": "Not a web page." });
+    }
+    let reply = safe_client::call("generate", json!({ "length": GENERATE_LENGTH }), safe_client::FAST);
+    let Some(password) = reply.get("value").and_then(Value::as_str).filter(|_| safe_ok(&reply)) else {
+        return json!({ "ok": false, "message": reply.get("message").cloned().unwrap_or(json!("Safe could not make a password.")) });
+    };
+    let id = drafts().put(capture::Capture {
+        origin: origin.to_string(),
+        kind: capture::Kind::Signup,
+        username: String::new(),
+        password: password.to_string(),
+        decision: None,
+        at: std::time::Instant::now(),
+    });
+    json!({ "ok": true, "draftId": id, "password": password })
+}
+
+/// A draft becomes a capture (the page was left, or its tab closed, with the
+/// generated password in a form nobody sent): the save prompt, or nothing.
+fn safe_draft_capture(id: &str, origin: &str) -> Value {
+    match drafts().take(id) {
+        Some(mut d) if d.origin == origin => {
+            d.at = std::time::Instant::now();
+            safe_decide(d)
+        }
+        _ => json!({ "mode": "none", "why": "no-draft" }),
+    }
 }
 
 /// Equal without leaking where they differ through timing.
@@ -237,6 +282,23 @@ fn handle(op: &str, args: &Value, theme_now: &Mutex<Option<Value>>) -> Result<Va
                 at: std::time::Instant::now(),
             }))
         }
+        // Sign-ups: a password made by Safe, and what becomes of it.
+        "safe.generate" => Ok(safe_generate(s("origin").ok_or("origin missing")?)),
+        "safe.draft" => {
+            let (id, origin) = (s("draftId").ok_or("draftId missing")?, s("origin").ok_or("origin missing")?);
+            let username = s("username").unwrap_or("").trim().chars().take(1024).collect::<String>();
+            let kept = drafts().update(id, |d| {
+                if d.origin == origin {
+                    d.username = username;
+                }
+            });
+            Ok(json!({ "ok": kept }))
+        }
+        "safe.draft_capture" => Ok(safe_draft_capture(s("draftId").ok_or("draftId missing")?, s("origin").ok_or("origin missing")?)),
+        "safe.draft_drop" => {
+            drafts().take(s("draftId").ok_or("draftId missing")?);
+            Ok(json!({ "ok": true }))
+        }
         "safe.settle" => Ok(safe_settle(s("promptId").ok_or("promptId missing")?, s("action").unwrap_or("dismiss"))),
         // `ewe-safe unlock --ask` opens Safe's own prompt and waits for it.
         "safe.unlock" => {
@@ -268,6 +330,10 @@ fn handle(op: &str, args: &Value, theme_now: &Mutex<Option<Value>>) -> Result<Va
                 .map_err(|e| format!("ewe-safe-app: {e}"))?;
             Ok(json!({ "ok": true }))
         }
+        // Remote workspaces: the computers this one may browse from, and the
+        // SOCKS tunnel to one (ewe-remote's own CLI; nothing here talks SSH).
+        "remote.status" => Ok(remote::status()),
+        "remote.tunnel" => Ok(remote::tunnel(s("id").ok_or("id missing")?)),
         _ => Err(format!("unknown op: {op}")),
     }
 }
@@ -282,11 +348,10 @@ fn watch_file(path: std::path::PathBuf, what: &'static str, on_change: impl Fn()
     std::thread::spawn(move || {
         let (tx, rx) = mpsc::channel();
         let mut watcher = match notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
-            if let Ok(ev) = ev {
-                if ev.paths.iter().any(|p| p.file_name() == Some(name.as_os_str())) {
+            if let Ok(ev) = ev
+                && ev.paths.iter().any(|p| p.file_name() == Some(name.as_os_str())) {
                     let _ = tx.send(());
                 }
-            }
         }) {
             Ok(w) => w,
             Err(e) => {

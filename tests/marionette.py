@@ -66,6 +66,10 @@ class Browser:
         # this instead of the person's own ~/.config/ewe/cloud.json, so no
         # test shows (or shoots) a real name
         self.env.setdefault("EWE_ACCOUNT_FILE", os.path.join(self.profile, "no-ewe-account.json"))
+        # no ewe Remote unless a test brings its own stand-in: the person's
+        # real ewe-remote is never run (it opens real SSH tunnels), and the
+        # + button stays a plain "new workspace" in the other tests
+        self.env.setdefault("EWE_REMOTE_BIN", os.path.join(self.profile, "no-ewe-remote"))
         self.args = list(args)
         self.proc = None
         self.sock = None

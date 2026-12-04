@@ -161,7 +161,9 @@ def main():
         "no_prompt_same_password": ((res["same"] or {}).get("last") or {}).get("mode") == "none",
         "update_prompt": ((res["changed"] or {}).get("last") or {}).get("mode") == "update",
         "edit_called": res["calls_after_update"] == [{"verb": "edit", "args": {"id": "top-1", "has_password": True}}],
-        "never_stops_prompts": res["after_never"]["last"] is None and "list" not in res["calls_after_never"],
+        # (Safe still lists the site's logins on its sign-in form, by itself:
+        # "never" is about saving, so no capture is decided — nothing revealed)
+        "never_stops_prompts": res["after_never"]["last"] is None and "reveal" not in res["calls_after_never"],
         "prompt_has_no_password": "fresh-password-1" not in json.dumps(res["new"]),
     }
     print(json.dumps(res, indent=1))

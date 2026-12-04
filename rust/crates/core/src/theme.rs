@@ -78,11 +78,10 @@ fn base_vars(p: &Map<String, Value>) -> Map<String, Value> {
     let text_scale = if (0.5..=3.0).contains(&scale) { scale } else { 1.0 };
     if let Some(shape) = p.get("shape").and_then(Value::as_object) {
         for (k, v) in shape {
-            if let Some(n) = num(Some(v)).filter(|n| *n >= 0.0) {
-                if token_key(k) {
+            if let Some(n) = num(Some(v)).filter(|n| *n >= 0.0)
+                && token_key(k) {
                     base.insert(format!("--{k}"), json!(px(n)));
                 }
-            }
         }
     }
     if let Some(size) = p.get("size").and_then(Value::as_object) {
@@ -157,11 +156,9 @@ pub fn parse(text: &str) -> Option<Value> {
             let f = |key: &str| o.and_then(|o| num(o.get(key)));
             if let (Some(x), Some(y), Some(blur), Some(c)) =
                 (f("x"), f("y"), f("blur"), o.and_then(|o| o.get("color")).and_then(Value::as_str))
-            {
-                if token_key(k) {
+                && token_key(k) {
                     vars.insert(format!("--{k}"), json!(format!("{}px {}px {}px {}", x, y, blur, css_color(c))));
                 }
-            }
         }
     }
     let empty = Map::new();

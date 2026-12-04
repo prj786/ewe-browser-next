@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# ewe Web as one file eep installs (RFC-010: an eep app; owner, 2026-12-03:
-# "it should be eep package"): an AppImage, and the eep card that names it.
+# ewe Web's release files: the pacman package for ewe's repository [ewe]
+# (owner, 2026-12-04: the default browser, `ewe` depends on it), and for any
+# other Arch an AppImage with the eep card that names it (RFC-010).
 #
 #   tools/package.sh [flavour]          flavour = mozconfig/<name>, default dev
 #
@@ -17,9 +18,11 @@
 #    file's sha256 and size, the icon. Drop it into /Applications, or
 #    `eep add` it, and eep installs ewe Web.
 #
+# 6. the pacman package (packaging/arch/PKGBUILD, makepkg on the AppDir)
+#
 # Out: $ROOT/package/ewe-web-<version>-x86_64.AppImage, ewe-web.eep,
-# SHA256SUMS. VERSION is ewe Web's own (X.Y.Z-beta); the Gecko version is
-# upstream.toml's.
+# ewe-web-<pkgver>-1-x86_64.pkg.tar.zst, SHA256SUMS. VERSION is ewe Web's own
+# (X.Y.Z-beta); the Gecko version is upstream.toml's.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 flavour=${1:-dev}
@@ -54,6 +57,11 @@ tar -xf "$tarball" -C "$appdir/usr/lib"
 "$REPO/tools/spike/install.sh" "$lib" >/dev/null
 (cd "$REPO/rust" && cargo build --release --quiet)
 install -m755 "$REPO/rust/target/release/ewe-web-core" "$lib/ewe-web-core"
+# A new build ID for every package: Firefox keeps compiled chrome scripts in
+# the profile (startupCache) until the build ID changes, so a release made
+# from the same engine build would run the old release's ewe chrome under
+# the new CSS (seen with tools/try.sh, 2026-12-03). A changed ID purges it.
+sed -i "s/^BuildID=.*/BuildID=$(date -u +%Y%m%d%H%M%S)/" "$lib/application.ini"
 
 # 3. the AppDir
 install -m755 "$REPO/packaging/AppRun" "$appdir/AppRun"
@@ -65,6 +73,7 @@ for size in 16 22 24 32 48 64 128 256; do
 done
 ln -s "usr/share/icons/hicolor/256x256/apps/$APP.png" "$appdir/.DirIcon"
 install -Dm644 "$appdir/$APP.desktop" "$appdir/usr/share/applications/$APP.desktop"
+install -m644 "$REPO/LICENSE" "$appdir/LICENSE"
 
 # 4. the AppImage
 runtime=$ROOT/dl/appimage-runtime-x86_64-20251108
@@ -109,5 +118,17 @@ size = $size
 icon_type = "image/svg+xml"
 icon_data = "$icon"
 EOF
-(cd "$out" && sha256sum "$FILE" "$CARD" > SHA256SUMS)
-log "ewe Web $EWE_VERSION (Gecko $VERSION): $out/$FILE ($((size / 1048576)) MB), $out/$CARD"
+# 6. the pacman package: the AppDir (stripped above) as /usr/lib/ewe-web
+PKGVER=${EWE_VERSION//-/}
+pkgwork=$work/pkg
+rm -rf "$pkgwork"; mkdir -p "$pkgwork"
+sed "s/@PKGVER@/$PKGVER/" "$REPO/packaging/arch/PKGBUILD" > "$pkgwork/PKGBUILD"
+log "pacman package"
+(cd "$pkgwork" && EWE_APPDIR=$appdir PKGDEST=$out SRCDEST=$pkgwork BUILDDIR=$pkgwork/build \
+  makepkg -f --nodeps --noconfirm --noprogressbar >/dev/null)
+PKG=$APP-$PKGVER-1-x86_64.pkg.tar.zst
+[ -f "$out/$PKG" ] || { echo "makepkg left no $PKG" >&2; exit 1; }
+rm -rf "$pkgwork"
+
+(cd "$out" && sha256sum "$FILE" "$CARD" "$PKG" > SHA256SUMS)
+log "ewe Web $EWE_VERSION (Gecko $VERSION): $out/$PKG, $out/$FILE ($((size / 1048576)) MB), $out/$CARD"

@@ -466,6 +466,43 @@ export function openSafeAt(target: Element | null, op: 'fill' | 'generate' | 'ke
   })()
 }
 
+let scanned = false
+let scanTimer = 0
+const SCAN_DELAY_MS = 250
+
+/** ewe Web: a sign-in form on the page (the browser saw a password field, or
+ * a username-first step) — offer Safe's logins for it once, before anyone
+ * asks, under its username field (else its password field). The browser
+ * shows the list only when Safe has a login for this site, and never takes
+ * the focus: typing goes on in the page. Once per document. */
+export function scanForLogin(): void {
+  if (scanned) return
+  window.clearTimeout(scanTimer)
+  scanTimer = window.setTimeout(() => {
+    void (async () => {
+      if (scanned) return
+      const s = await pageState()
+      if (!s.enabled || !s.suggest) return
+      let found: { el: HTMLInputElement; kind: SafeFieldKind } | null = null
+      for (const el of inputsIn(document, visible)) {
+        if (classify(el, visible) === 'login') {
+          found = { el, kind: 'login' }
+          break
+        }
+      }
+      if (found === null) return
+      const r = found.el.getBoundingClientRect()
+      if (r.bottom < 0 || r.top > window.innerHeight) return // not in view
+      const { username } = loginFields(found.el, visible)
+      const anchor = username !== null && visible(username) ? username : found.el
+      // a list someone opened already (a click, a key) wins
+      if (menu.open) return
+      scanned = true
+      open(anchor, 'login', 'page')
+    })()
+  }, SCAN_DELAY_MS)
+}
+
 export function installSafe(): void {
   installPasskeys()
   window.addEventListener('keydown', onKeyDown, true)

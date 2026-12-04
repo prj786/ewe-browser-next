@@ -9,11 +9,16 @@
  * host and the username — the password stays in ewe-web-core until the
  * user answers. Save / Update / Unlock and save / Not now / Never for this
  * site; a click counts only after 500 ms and a pointer move (clickjacking).
+ *
+ * It also keeps each tab's draft: a password Safe made for a sign-up
+ * (EweSafeList's "Use a strong password"), held by ewe-web-core. The form
+ * being sent drops it (its own capture asks); the page being left, or its
+ * tab closed, without that turns the draft into this prompt.
  */
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  EweBrowser: "resource://ewe/EweBrowser.sys.mjs",
+  EweCore: "resource://ewe/EweCore.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -21,6 +26,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const XHTML = "http://www.w3.org/1999/xhtml";
 const CLICK_GUARD_MS = 500;
 const PROMPT_LIFE_MS = 60_000;
+// a page's own capture travels with the navigation it causes: it gets this
+// long to drop the draft before the draft asks by itself
+const DRAFT_GRACE_MS = 600;
 const NEVER_PREF = "ewe.safe.neverSave";
 const prompts = new WeakMap();
 
@@ -55,6 +63,7 @@ class SafePrompt {
   constructor(win) {
     this.win = win;
     this.cur = null; // { browser, prompt, origin, shownAt, moved, timer }
+    this.drafts = new WeakMap(); // browser -> { draftId, origin }
     const doc = win.document;
     const panel = doc.createXULElement("panel");
     panel.id = "ewe-safe-prompt";
@@ -68,6 +77,77 @@ class SafePrompt {
     doc.getElementById("mainPopupSet").append(panel);
     this.panel = panel;
     win.gBrowser.tabContainer.addEventListener("TabSelect", () => this.#follow());
+    // a page with a draft is left (not a same-document change): ask
+    win.gBrowser.addTabsProgressListener({
+      onLocationChange: (browser, webProgress, request, location, flags) => {
+        if (!webProgress?.isTopLevel || flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) {
+          return;
+        }
+        if (this.drafts.has(browser)) {
+          lazy.setTimeout(() => this.#flushDraft(browser), DRAFT_GRACE_MS);
+        }
+      },
+    });
+    win.gBrowser.tabContainer.addEventListener("TabClose", e => {
+      const browser = e.target.linkedBrowser;
+      if (browser && this.drafts.has(browser)) {
+        this.#flushDraft(browser, true);
+      }
+    });
+  }
+
+  /* ---- drafts (a password Safe made for a sign-up) ------------------ */
+
+  trackDraft(browser, draftId, origin) {
+    const old = this.drafts.get(browser);
+    if (old && old.draftId !== draftId) {
+      lazy.EweCore.request("safe.draft_drop", { draftId: old.draftId }).catch(() => {});
+    }
+    this.drafts.set(browser, { draftId, origin });
+  }
+
+  draftUsername(browser, origin, username, keep) {
+    const d = this.drafts.get(browser);
+    if (!d || d.origin !== origin) {
+      return;
+    }
+    if (!keep) {
+      this.dropDraft(browser, origin);
+      return;
+    }
+    lazy.EweCore.request("safe.draft", { draftId: d.draftId, origin, username }).catch(() => {});
+  }
+
+  dropDraft(browser, origin = null) {
+    const d = this.drafts.get(browser);
+    if (!d || (origin && d.origin !== origin)) {
+      return;
+    }
+    this.drafts.delete(browser);
+    lazy.EweCore.request("safe.draft_drop", { draftId: d.draftId }).catch(() => {});
+  }
+
+  /** The draft's tab left the page (or closed) with the password unsent. */
+  async #flushDraft(browser, closed = false) {
+    const d = this.drafts.get(browser);
+    if (!d) {
+      return;
+    }
+    this.drafts.delete(browser);
+    let prompt;
+    try {
+      prompt = await lazy.EweCore.request("safe.draft_capture", { draftId: d.draftId, origin: d.origin });
+    } catch {
+      return;
+    }
+    if (!prompt?.promptId) {
+      return;
+    }
+    const { EweSafe } = ChromeUtils.importESModule("resource://ewe/actors/EweSafeParent.sys.mjs");
+    EweSafe.lastPrompt = prompt;
+    // its own tab when it is still there, else the one in view
+    const target = !closed && browser.isConnected ? browser : this.win.gBrowser.selectedBrowser;
+    this.show(target, prompt, d.origin);
   }
 
   show(browser, prompt, origin) {
@@ -155,7 +235,7 @@ class SafePrompt {
     }
     let reply;
     try {
-      reply = await lazy.EweBrowser.core.request("safe.settle", { promptId: c.prompt.promptId, action });
+      reply = await lazy.EweCore.request("safe.settle", { promptId: c.prompt.promptId, action });
     } catch (e) {
       reply = { ok: false, message: String(e.message || e) };
     }

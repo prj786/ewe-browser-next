@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 """The window's own behaviour: fullscreen, dragging a tab, the panels beside
-the sidebar, the split button, the ewe account. Headless, a throwaway
+the sidebar, split view's way in, the ewe account. Headless, a throwaway
 profile, its own theme file, a made-up ewe account and a stand-in ewe Sync.
 
     python3 tests/window.py <browser binary> <out dir> [dark|light]
@@ -16,8 +16,8 @@ Checks, with screenshots:
   - dragging a tab: Firefox places it where it was (a list tab and a pinned
     site), so it stays under the pointer
   - History opens as a pane in ewe's look, with no "Import" promo
-  - the split button: beside the page controls, lit while the page is half of
-    a pair, back to one page when pressed again
+  - split view is a drag (tests/split_drag.py): no button in the top row, the
+    drop zone over the page, idle
   - the ewe account: the button shows who is signed in, its menu opens ewe
     Sync, Settings has the same card, and signing out in ewe Sync shows here
 Prints one JSON object; "verdict" holds the pass/fail per check.
@@ -248,22 +248,13 @@ def main():
             js("SidebarController.hide();")
             time.sleep(0.8)
 
-            # 6. the split button
-            js("gBrowser.selectedTab = gBrowser.tabs.find(t => !t.pinned);")
-            time.sleep(0.5)
-            first = js("const b = document.querySelector('#ewe-top .ewe-split'), k = document.querySelector('#ewe-top .ewe-back');"
-                       "return { there: !!b, beforeBack: !!b && b.nextElementSibling === k, lit: b?.hasAttribute('active'), title: b?.title };")
-            click(*centre("#ewe-top .ewe-split"))
-            time.sleep(1.2)
-            lit = js("const b = document.querySelector('#ewe-top .ewe-split'); return { lit: b.hasAttribute('active'), title: b.title,"
-                     " panes: gBrowser.selectedTab.splitview?.tabs.length ?? 0 };")
-            shot("4-split-button")
-            click(*centre("#ewe-top .ewe-split"))
-            time.sleep(1.0)
-            off = js("const b = document.querySelector('#ewe-top .ewe-split'); return { lit: b.hasAttribute('active'), panes: gBrowser.selectedTab.splitview?.tabs.length ?? 0 };")
-            res["split_button"] = {"first": first, "lit": lit, "off": off}
-            ok["split_button"] = first["there"] and first["beforeBack"] and not first["lit"] and lit["lit"] and lit["panes"] == 2 \
-                and lit["title"].startswith("Back to one page") and not off["lit"] and off["panes"] == 0
+            # 6. split view is a drag now (tests/split_drag.py): no button in
+            # the top row, the drop zone over the page, idle
+            gone = res["split_button"] = js("const z = document.getElementById('ewe-split-drop');"
+                                            "return { button: !!document.querySelector('#ewe-top .ewe-split'), zone: !!z,"
+                                            " idle: z && getComputedStyle(z).display === 'none',"
+                                            " backFirst: document.querySelector('#ewe-top .ewe-spacer')?.nextElementSibling?.classList.contains('ewe-back') };")
+            ok["split_is_a_drag_not_a_button"] = not gone["button"] and gone["zone"] and gone["idle"] and gone["backFirst"]
 
             # 7. the ewe account
             acc = res["account"] = js("const b = document.querySelector('#ewe-bottom .ewe-account');"

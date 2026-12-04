@@ -12,7 +12,7 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  EweBrowser: "resource://ewe/EweBrowser.sys.mjs",
+  EweCore: "resource://ewe/EweCore.sys.mjs",
   EweSafeList: "resource://ewe/EweSafeList.sys.mjs",
   EweSafePrompt: "resource://ewe/EweSafePrompt.sys.mjs",
 });
@@ -47,7 +47,8 @@ function markHighValue(origin, type) {
 }
 
 // What the page script may do (ewe-browser's SafePageState): fill, the list
-// on focus, and captures for the save prompt; cards and addresses next.
+// on focus (and by itself on a sign-in form), and captures for the save
+// prompt; cards and addresses next.
 const PAGE_STATE = { enabled: true, suggest: true, capture: true, cards: false, addresses: false };
 
 export const EweSafe = {
@@ -57,7 +58,7 @@ export const EweSafe = {
 
   /** Mark every site that has a Safe login (at start, and after Safe changes). */
   async syncHighValue() {
-    const r = await lazy.EweBrowser.core.request("safe.sites");
+    const r = await lazy.EweCore.request("safe.sites");
     if (!r?.ok) {
       return 0;
     }
@@ -70,6 +71,18 @@ export const EweSafe = {
   },
 
   markHighValue,
+
+  /** Did Safe have a login for this site the last time it was open? (The
+   * high-value mark syncHighValue sets: Safe locked, the list can still say
+   * "Unlock Safe" on a site it knows, and stay quiet everywhere else.) */
+  knownSite(origin) {
+    try {
+      const principal = Services.scriptSecurityManager.createContentPrincipalFromOrigin(origin);
+      return Services.perms.testExactPermissionFromPrincipal(principal, "highValueHasSavedLogin") === Services.perms.ALLOW_ACTION;
+    } catch {
+      return false;
+    }
+  },
 };
 
 export class EweSafeParent extends JSWindowActorParent {
@@ -138,12 +151,28 @@ export class EweSafeParent extends JSWindowActorParent {
         stepUsernames.set(key, { username: String(req.username ?? "").slice(0, 1024), at: Date.now() });
         return null;
       }
-      case "submit":
+      case "submit": {
+        // the page's own capture beats the draft of a password Safe made
+        const browser = this.browser();
+        const win = browser?.ownerDocument?.defaultView;
+        if (win) {
+          lazy.EweSafePrompt.for(win).dropDraft(browser, origin);
+        }
         await this.#capture(origin, req);
         return null;
+      }
+      case "draft": {
+        // the username next to a password Safe made, or "the person typed
+        // their own password instead" (keep false)
+        const browser = this.browser();
+        const win = browser?.ownerDocument?.defaultView;
+        if (win) {
+          lazy.EweSafePrompt.for(win).draftUsername(browser, origin, String(req.username ?? ""), req.keep !== false);
+        }
+        return null;
+      }
       default:
-        // draft (generated passwords) and wallet (cards, addresses) arrive
-        // with the next slices
+        // wallet (cards, addresses) arrives with the next slice
         return null;
     }
   }
@@ -164,7 +193,7 @@ export class EweSafeParent extends JSWindowActorParent {
     }
     let prompt;
     try {
-      prompt = await lazy.EweBrowser.core.request("safe.capture", {
+      prompt = await lazy.EweCore.request("safe.capture", {
         origin,
         kind: req.kind,
         username,

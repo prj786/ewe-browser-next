@@ -4,8 +4,9 @@
 
 /**
  * Safe, page side (RFC-013 §6.7). Runs in the content process for an
- * http(s) frame once a person presses, types or focuses something in it
- * (the actor's events, EweBrowser.sys.mjs), and starts the Safe page script
+ * http(s) frame once a person presses, types or focuses something in it, or
+ * once the frame shows a password field (the actor's events,
+ * EweBrowser.sys.mjs), and starts the Safe page script
  * — ewe-browser's preload/safe, ported unchanged (ewe/page, bundled to
  * page/safe-page.js) — in a sandbox that sees the page through Xrays, the
  * way Firefox runs extension content scripts (and the way Electron's
@@ -20,16 +21,29 @@
 
 const PAGE_SCRIPT = "resource://ewe/page/safe-page.js";
 const QUERIES = new Set(["ewe:safe-page", "ewe:safe-passkey"]);
+const LOGIN_EVENTS = new Set(["DOMFormHasPassword", "DOMInputPasswordAdded", "DOMPossibleUsernameInputAdded"]);
 
 export class EweSafeChild extends JSWindowActorChild {
   #sandbox = null;
   #listeners = new Map();
 
   handleEvent(event) {
+    if (!event.isTrusted) {
+      return;
+    }
     // the first trusted press, key or focus in this frame; later ones find
     // the script there
-    if (event.isTrusted) {
-      this.#inject();
+    this.#inject();
+    // Gecko's own "this page has a password field / a username-first
+    // sign-in" (chrome-only events, sent whatever Firefox's own password
+    // manager is doing): the script looks for a sign-in form and offers
+    // Safe's logins for it, once per page
+    if (LOGIN_EVENTS.has(event.type)) {
+      try {
+        this.#sandbox?.__eweSafeScan?.();
+      } catch (e) {
+        console.error("ewe Safe: scan", e);
+      }
     }
   }
 
