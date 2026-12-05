@@ -491,6 +491,24 @@ sidebar-main {
 #vertical-pinned-tabs-splitter {
   display: none !important;
 }
+/* "Drop tab here to pin" (a tab dragged to the top with no pinned sites yet):
+   over the top of the sidebar, not in its flow — in the flow it pushed every
+   row down under the pointer. A drop on it still pins (Firefox decides by
+   its [visible][interactive]). */
+#tabbrowser-tabs[orient="vertical"] > #pinned-drop-indicator[visible] {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: auto;
+  height: calc(var(--control-xl) + var(--space-lg));
+  margin: 0;
+  border-radius: var(--primary);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  outline-color: var(--accent);
+}
 
 /* tab rows (Firefox's vertical tabs): quiet on the frame, the selected one raised */
 #tabbrowser-tabs .tabbrowser-tab {
@@ -521,6 +539,30 @@ sidebar-main {
 #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:focus-visible .tab-background {
   outline: var(--focus-width) solid var(--focus-ring) !important;
   outline-offset: var(--border-width-1) !important;
+}
+/* Firefox's "drop here to make a group" mark (a tab held over the middle of
+   another): the tab under it, or the pair, in the group's colour to come.
+   The rules above keep every row's background clear, so Firefox's own mark
+   never showed and grouping looked like nothing was happening. The held tab
+   covers most of the one under it, so its edge takes the colour too (as
+   Firefox's classic look does): the two read as one group to be. */
+#tabbrowser-tabs[orient="vertical"][movingtab-group] .tabbrowser-tab:not([pinned])[dragover-groupTarget] .tab-background {
+  background: color-mix(in srgb, var(--dragover-tab-group-color) 18%, transparent) !important;
+  box-shadow: 0 0 0 var(--border-width-1) var(--dragover-tab-group-color) !important;
+}
+#tabbrowser-tabs[orient="vertical"][movingtab-group] .tabbrowser-tab:not([pinned]):is([selected], [multiselected]) .tab-background {
+  box-shadow: 0 0 0 var(--border-width-1) var(--dragover-tab-group-color), var(--shadow-sm) !important;
+}
+#tabbrowser-tabs[movingtab-group] tab-split-view-wrapper[dragover-groupTarget] {
+  box-shadow: 0 0 0 var(--border-width-1) var(--dragover-tab-group-color) !important;
+}
+/* a group's label is a small box, and so is its hover: Firefox lit the whole
+   row beside a closed group's label, where a click does nothing */
+#tabbrowser-tabs[orient="vertical"] .tab-group-label-container {
+  align-items: flex-start;
+}
+#tabbrowser-tabs[orient="vertical"] .tab-group-label-hover-highlight {
+  margin-inline-end: 0 !important;
 }
 #tabbrowser-tabs[orient="vertical"] .tab-content {
   gap: var(--space-s);
@@ -1643,6 +1685,11 @@ menuitem.ewe-menu-note[disabled]:first-child {
 :root[ewe-tab-drag] #ewe-split-drop {
   display: block;
   pointer-events: auto;
+}
+/* a drag that cannot go beside the page (the page itself, its other half, a
+   group's label…) is only held: let go over the page, it goes back */
+:root[ewe-tab-drag="hold"] .ewe-split-ghost {
+  display: none;
 }
 .ewe-split-ghost {
   position: absolute;

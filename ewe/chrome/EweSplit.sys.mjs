@@ -14,7 +14,11 @@
  * site dropped on the page opens beside it as a tab of its own.
  *
  * Without the drop zones, a tab dropped on the page was torn off into a new
- * window (Firefox's "detach", for any drop away from the tab strip).
+ * window (Firefox's "detach", for any drop away from the tab strip). So the
+ * page takes EVERY drag from the tab strip — a tab, a split pair (Firefox
+ * drags the whole pair when one half is pressed) or a group's label — and
+ * what cannot go beside the page goes back where it was. Torn off into a
+ * window is only ever a drop outside the window.
  *
  * Ctrl Shift S still splits from the keyboard (Firefox's tab picker as the
  * second pane), and Shift Enter in the command bar opens beside.
@@ -110,8 +114,9 @@ function canGoBeside(win, tab, page) {
   return true;
 }
 
-/** The tab a DataTransfer carries (Firefox's tab drag), or null. */
-function tabIn(dt) {
+/** What a DataTransfer from Firefox's tab strip carries: a tab, a split pair
+ * (its <tab-split-view-wrapper>) or a group's label; null for anything else. */
+function itemIn(dt) {
   if (!dt?.types?.includes(TAB_DROP_TYPE)) {
     return null;
   }
@@ -171,9 +176,13 @@ function wireDrop(win) {
   const zone = el(doc, "div", { id: "ewe-split-drop", "aria-hidden": "true" }, [ghost]);
   box.append(zone);
 
-  // the drag under way: { tab, page, shown } — `page` is what was in view
-  // before the press that started it (Firefox selects a tab when it is
-  // pressed, so by the time a drag starts the dragged tab is in view)
+  // the drag under way: { tab, item, page, allowed, shown } — `tab` is the
+  // tab pressed (none for a group's label), `item` what Firefox carries (the
+  // tab, its pair, or the label), `page` what was in view before the press
+  // that started it (Firefox selects a tab when it is pressed, so by the time
+  // a drag starts the dragged tab is in view), `allowed` whether the tab may
+  // go beside that page; when not, the zone only holds the drag ("hold"): a
+  // drop on the page puts it back instead of tearing it off into a window
   let drag = null;
   let before = null;
   const g = win.gBrowser;
@@ -192,11 +201,11 @@ function wireDrop(win) {
     },
     true
   );
-  // a tab starts moving: the zones take the page's pointer events (so the
-  // page underneath does not get the drag). Firefox's tab strip stops
-  // dragstart where it handles it, so this listens on the way down; the
-  // drag's data is Firefox's to fill, so the tab is taken from the event's
-  // target and checked against the data once the event is through.
+  // something starts moving in the tab strip: the zones take the page's
+  // pointer events (so the page underneath does not get the drag). Firefox's
+  // tab strip stops dragstart where it handles it, so this listens on the way
+  // down; the drag's data is Firefox's to fill, so what moves is taken from
+  // the event's target and checked against the data once the event is through.
   doc.addEventListener(
     "dragstart",
     e => {
@@ -204,29 +213,35 @@ function wireDrop(win) {
         return;
       }
       const tab = e.target.closest("tab");
+      // what Firefox carries: a half of a pair drags the pair, a label its group
+      const item = tab?.splitview ?? tab ?? e.target.closest(".tab-group-label");
       const page = before && before !== tab && before.isConnected ? before : g.selectedTab;
       before = null;
-      if (!canGoBeside(win, tab, page)) {
+      if (!item) {
         return;
       }
-      drag = { tab, page, shown: false };
-      root.setAttribute("ewe-tab-drag", "true");
+      const allowed = !!tab && canGoBeside(win, tab, page);
+      drag = { tab, item, page, allowed, shown: false };
+      root.setAttribute("ewe-tab-drag", allowed ? "true" : "hold");
       const dt = e.dataTransfer;
       lazy.setTimeout(() => {
-        if (tabIn(dt) !== tab) {
-          end();
+        if (drag?.item === item && itemIn(dt) !== item) {
+          end(); // Firefox did not start this drag (a pair whose tabs are hidden)
         }
       }, 0);
     },
     true
   );
   zone.addEventListener("dragover", e => {
-    const tab = tabIn(e.dataTransfer);
-    if (!drag || tab !== drag.tab || !canGoBeside(win, tab, drag.page)) {
+    if (!drag || itemIn(e.dataTransfer) !== drag.item) {
       return;
     }
+    // whatever came from the strip may be let go over the page
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
+    if (!drag.allowed || !canGoBeside(win, drag.tab, drag.page)) {
+      return; // held: no side, the page stays as it is
+    }
     // over the page: the page it goes beside is the one in view
     if (g.selectedTab !== drag.page && !(drag.page.splitview && drag.page.splitview === g.selectedTab.splitview)) {
       drag.shown = g.selectedTab;
@@ -249,19 +264,24 @@ function wireDrop(win) {
     }
   });
   zone.addEventListener("drop", e => {
-    const tab = tabIn(e.dataTransfer);
+    const item = itemIn(e.dataTransfer);
     const side = zone.getAttribute("side") || sideAt(zone, e);
     const d = drag;
     end();
-    if (!d || tab !== d.tab || !canGoBeside(win, tab, d.page)) {
+    if (!d || item !== d.item) {
       return;
     }
     e.preventDefault();
     e.stopPropagation();
-    // the move counts as done: Firefox's drag end keeps the tab in this window
+    // the move counts as done: Firefox's drag end keeps it in this window (a
+    // held drag goes back where it was; a group's label opens its group again)
     e.dataTransfer.dropEffect = "move";
+    if (!d.allowed || !canGoBeside(win, d.tab, d.page)) {
+      return;
+    }
     try {
-      dropBeside(win, tab, side, d.page);
+      // a half of a pair: that tab leaves its pair (dropBeside unsplits it)
+      dropBeside(win, d.tab, side, d.page);
     } catch (err) {
       console.error("ewe: split by drag", err);
     }

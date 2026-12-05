@@ -21,8 +21,9 @@ too. Checks, with a screenshot of the drop zone on each side:
     zone gone again
   - dropped on the left of a pair: it takes the left pane's place, the tab
     that was there is still open (back in the list)
-  - no zone for the tab in view, for the other half of the pair in view, or
-    over a pinned site
+  - no side offered for the tab in view, for the other half of the pair in
+    view, or over a pinned site: the page only holds the drag (so a drop
+    there puts the tab back, never tears it off into a window)
   - a pinned site dropped beside a page opens as a tab of its own; the pin stays
   - a drag that ends anywhere else leaves nothing behind
 Prints one JSON object; "verdict" holds the pass/fail per check.
@@ -201,16 +202,21 @@ def main():
             ok["drop_on_pair_replaces_that_pane"] = s4["pair"] == ["c", "b"] and s4["selected"] == "c" \
                 and "a" in s4["tabs"] and s4["windows"] == 1
 
-            # 5. no zone for the tab in view, nor for the other half of the pair
+            # 5. no side for the tab in view, nor for the other half of the pair:
+            # the page holds the drag (takes it, offers nothing)
             none = res["no_zone"] = js(DRAG + """
-              const self = start(gBrowser.selectedTab);
-              const a = document.documentElement.hasAttribute('ewe-tab-drag');
-              cancel(gBrowser.selectedTab, self);
-              const other = start(tabOf('b'));
-              const b2 = document.documentElement.hasAttribute('ewe-tab-drag');
-              cancel(tabOf('b'), other);
-              return { self: a, otherHalf: b2 };""")
-            ok["no_zone_for_itself"] = none["self"] is False and none["otherHalf"] is False
+              const held = (tab) => {
+                const dt = start(tab);
+                const mode = document.documentElement.getAttribute('ewe-tab-drag');
+                const taken = over(dt, 'right');
+                const side = zone.getAttribute('side');
+                const ghost = getComputedStyle(document.querySelector('.ewe-split-ghost')).display;
+                cancel(tab, dt);
+                return { mode, taken, side, ghost };
+              };
+              return { self: held(gBrowser.selectedTab), otherHalf: held(tabOf('b')) };""")
+            ok["no_zone_for_itself"] = all(none[k]["mode"] == "hold" and none[k]["taken"] and none[k]["side"] is None
+                                           and none[k]["ghost"] == "none" for k in ("self", "otherHalf"))
 
             # 6. a pinned site dropped beside a page: a tab of its own, the pin stays
             js("gBrowser.pinTab(gBrowser.tabs.find(t => t.linkedBrowser.currentURI.spec.endsWith('d.html')));"
@@ -227,14 +233,16 @@ def main():
             s6 = res["pinned_beside"] = state()
             ok["pinned_site_opens_beside"] = s6["pair"] == ["a", "d"] and "d*" in s6["tabs"] and s6["windows"] == 1
 
-            # 7. over a pinned site in view: no zone
+            # 7. over a pinned site in view: no side, the drag only held
             pinned_view = res["pinned_view"] = js(DRAG + """
               gBrowser.selectedTab = gBrowser.tabs.find(t => t.pinned);
               const dt = start(tabOf('c'));
-              const z = document.documentElement.hasAttribute('ewe-tab-drag');
+              const mode = document.documentElement.getAttribute('ewe-tab-drag');
+              over(dt, 'left');
+              const side = zone.getAttribute('side');
               cancel(tabOf('c'), dt);
-              return z;""")
-            ok["no_zone_over_a_pinned_site"] = pinned_view is False
+              return { mode, side };""")
+            ok["no_zone_over_a_pinned_site"] = pinned_view["mode"] == "hold" and pinned_view["side"] is None
 
             # 8. a drag that ends elsewhere leaves nothing behind
             js("gBrowser.selectedTab = gBrowser.tabs.find(t => t.linkedBrowser.currentURI.spec.endsWith('c.html'));")

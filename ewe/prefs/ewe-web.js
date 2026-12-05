@@ -91,6 +91,21 @@ pref("browser.toolbars.bookmarks.visibility", "never");
 // process (Safe says which), at most 4 shared web processes ------------------
 pref("fission.webContentIsolationStrategy", 2);
 pref("dom.ipc.processCount", 4);
+// When the computer runs low on memory, put a tab to sleep (owner
+// 2026-12-05: high RAM): Firefox's tab unloader, on for Windows and macOS
+// and off on Linux. It frees one tab at a time, the least recently used one
+// (weighed by the memory it would free), and only one not looked at for 10
+// minutes — never the tab in view, one playing sound, in picture-in-picture
+// or on a call; pinned sites only after every other tab. A sleeping tab
+// loads again when it is opened.
+pref("browser.tabs.unloadOnLowMemory", true);
+// "Low" on Linux: under this share of memory free (MemAvailable of MemTotal;
+// Firefox's 5 % is too late on a desktop that also runs ewe's apps)
+pref("browser.low_commit_space_threshold_percent", 10);
+// Back and forward keep at most 4 whole pages in memory in all, not 8
+// (Firefox's figure for any computer with 1 GB or more); the others load
+// again, from the cache
+pref("browser.sessionhistory.max_total_viewers", 4);
 
 // --- Remote workspaces (RFC-009): never leak around the tunnel -------------
 pref("network.proxy.failover_direct", false);

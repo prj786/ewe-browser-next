@@ -3,6 +3,123 @@
 `docs/REDESIGN.md` is the look. This file is how each feature is built, how
 it is tested, and what is next. Newest first.
 
+## 0.2.1-beta: dragging in the sidebar, group labels, memory — 2026-12-05
+
+The owner's bug reports: "ewe-web drag and drop issues for split view,
+grouping and combining", "ewe-web groups full width hover while they are
+small boxes", and high RAM.
+
+### Dragging in the sidebar
+
+What was wrong, found by driving each drag:
+
+- **Half of a pair, dragged onto the page, tore the whole pair off into a new
+  window.** Firefox drags a pair as one: pressing either half, the drag
+  carries the pair (`tab-split-view-wrapper`). EweSplit took the pressed tab,
+  found the drag carrying something else and stood its drop zone down; the
+  drop fell on the page, nothing took it, and Firefox's drag end tore it off.
+- **A group's label dragged onto the page**: the same, with no zone at all.
+- **Grouping had no cue.** Dropping a tab on the middle of another makes a
+  group (Firefox's own); while held, Firefox marks the tab under it
+  (`[dragover-groupTarget]`, drawn on its `.tab-background`) — and ewe's
+  rows keep every `.tab-background` clear.
+- **"Drop tab here to pin"** (a tab dragged to the top with no pinned sites
+  yet) came in the sidebar's flow: every row jumped down under the pointer.
+
+Now:
+
+- **The page takes every drag from the sidebar**: a tab, a pair or a group's
+  label, let go over the page, is never torn off into a window. What can go
+  beside the page does, the side shown as before; one half of a pair dragged
+  onto another page leaves its pair and goes beside it (the other half stays
+  in the list). What cannot — the page itself, the other half of the pair in
+  view, anything over a pinned site, a group's label — is only held (the
+  zone takes the drop and shows no side) and goes back where it was; a group
+  Firefox closed for the drag opens again. Torn off into a window is a drop
+  outside the window, as before (`browser.tabs.allowTabDetach` untouched).
+- **Grouping shows**: the tab under the held one is tinted in the colour the
+  group will have, with a hairline in it, and the held tab's edge takes the
+  colour too (it covers most of the one under it; Firefox's classic look does
+  the same). Over a closed group's label: Firefox's own lit label, and the
+  same edge. A tab dropped on a pair makes a group of the two (Firefox's,
+  kept).
+- **The pin cue is over the sidebar's top**, where the site grid goes, out
+  of the flow: nothing moves but the dragged tab's own slot. Dropped there,
+  the tab is pinned (Firefox decides by the cue's `[visible][interactive]`).
+
+How: `EweSplit.sys.mjs` takes what the drag carries (`itemIn`: a tab, a
+pair or a label) and remembers whether the pressed tab may go beside the
+page; when not, `ewe-tab-drag="hold"` (`ewe.css` 2m hides the side). The
+group mark and the pin cue are in the tab rows' part of `ewe.css`.
+
+### A group's label: a small box, and so is its hover
+
+A closed group's label lit up across the whole row under the pointer (229 px
+for a 49 px label), where a press does nothing: Firefox's hover box is a
+XUL box stretched to the row. It now hugs the label (53 px), also while the
+group's preview (the list of its tabs) is open. An open group's label looks
+as before.
+
+### Memory
+
+Three defaults in `ewe/prefs/ewe-web.js`, beside the process decisions of
+Phase 0 (unchanged):
+
+- `browser.tabs.unloadOnLowMemory` on (Firefox has it on for Windows and
+  macOS, off on Linux): when the computer runs low, a tab goes to sleep —
+  one at a time, the least recently used (weighed by the memory it would
+  free), only one not looked at for 10 minutes; never the tab in view, one
+  playing sound, in picture-in-picture or on a call; pinned sites only after
+  every other tab. It loads again when opened.
+- `browser.low_commit_space_threshold_percent` 10 (Firefox: 5): "low" on
+  Linux is under 10 % of memory available.
+- `browser.sessionhistory.max_total_viewers` 4 (Firefox: 8 on any computer
+  with 1 GB or more): whole pages kept for back and forward, in all.
+
+Not measured: the unloader only acts when memory is short, which no test
+makes happen. `tests/pages.py` checks the browser runs with these defaults.
+
+### Tests
+
+- `python3 tests/tab_drag.py <binary> <out> [dark|light]` — 6 checks: a half
+  of a pair onto another page pairs there (no new window); a half of the
+  pair in view let go over the page changes nothing; a group's label let go
+  over the page leaves the group as it was; a tab held over another is
+  marked in the group's colour (held tab too) and dropped makes one group; a
+  tab dropped on a closed group's label joins it; the pin cue leaves the
+  rows still and pins. On 0.2.0-beta's chrome 5 of them fail (two windows,
+  no mark, rows moved); the closed group is Firefox's own and passed before.
+- `python3 tests/groups.py <binary> <out> [dark|light]` — 4 checks: a closed
+  group's hover hugs its label, with its preview open too; an open group's
+  label stays a small box; the label still takes the press.
+- `tests/split_drag.py` still 8: its "no zone" checks now check the hold.
+- `tests/pages.py` 12: the memory defaults.
+
+How the drags are made, headless (no drag session of the system's), and what
+each costs if it is left out:
+
+- each drag is one script: Firefox's tab strip ends a drag it sees no system
+  session for after a second (`drag-and-drop.js`, the stale-drag check), so
+  a screenshot in the middle of one is taken inside it (`drawSnapshot`, as
+  Marionette's own);
+- screen coordinates on every event (Firefox places rows and decides on
+  tearing off by them); the pressed row kept `:active` (a held button does
+  it; without it the rows glide and their positions lag); two moves for
+  each dragover (Firefox reacts to a change);
+- a drop only where the last dragover was taken, else the drag ends with no
+  effect — that is what tears a tab off, and what found the bugs above;
+- grouping waits 240 ms (`browser.tabs.dragDrop.createGroup.delayMS`) with
+  the held tab over 20–80 % of the other: past 80 % Firefox moves it past
+  instead (a closed group's label is reached from below, onto its lower
+  half); the pin cue waits 500 ms;
+- Marionette puts its own defaults over some prefs (the tab unloader: off)
+  on the default branch and keeps the ones it replaced
+  (`RecommendedPreferences.alteredPrefs`): the shipped default is read there.
+
+Every suite that touches the window passes, dark and light, on the dev
+build with this chrome: tab drag 6, groups 4, split 8, redesign 18, window
+14, peek 17, pages 12, home 18, downloads 17, remote 11; the look spike too.
+
 ## 0.2.0-beta: ewe's browser, ewe Share, split by dragging, Safe that offers — 2026-12-04
 
 The owner: "ewe web becomes main default browser for ewe, so we need sharing

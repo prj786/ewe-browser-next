@@ -16,6 +16,8 @@ Checks, with screenshots of Settings:
     no Firefox themes or tab layout, no security nag; import and backup stay,
     and the account in their pane is ewe's (tests/window.py signs one in)
   - the layout prefs are locked
+  - the memory defaults are ewe's: a tab put to sleep when memory runs low
+    (from 10 % free), at most 4 pages kept for back and forward
   - ewe's theme changes while it runs: Settings follows
   - a web page and about:blank get none of ewe's variables
 Prints one JSON object; "verdict" holds the pass/fail per check.
@@ -167,6 +169,19 @@ def main():
             # 6. the layout cannot be switched away
             ok["layout_locked"] = js("return Services.prefs.prefIsLocked('sidebar.verticalTabs') && Services.prefs.prefIsLocked('sidebar.revamp')"
                                      " && Services.prefs.getBoolPref('sidebar.verticalTabs')")
+
+            # 6b. memory (owner 2026-12-05, high RAM): the defaults ewe Web ships.
+            # Marionette puts its own default over some (the tab unloader: off) and
+            # keeps the one it replaced, so that is the one read where it did
+            res["memory_prefs"] = js("""const d = Services.prefs.getDefaultBranch('');
+              let altered = new Map();
+              try { altered = ChromeUtils.importESModule('chrome://remote/content/shared/RecommendedPreferences.sys.mjs')
+                              .RecommendedPreferences.alteredPrefs; } catch {}
+              const shipped = (n, get) => altered.has(n) ? altered.get(n) : d[get](n);
+              return { unloadOnLowMemory: shipped('browser.tabs.unloadOnLowMemory', 'getBoolPref'),
+                       lowPercent: shipped('browser.low_commit_space_threshold_percent', 'getIntPref'),
+                       maxViewers: shipped('browser.sessionhistory.max_total_viewers', 'getIntPref') };""")
+            ok["memory_prefs"] = res["memory_prefs"] == {"unloadOnLowMemory": True, "lowPercent": 10, "maxViewers": 4}
 
             # 7. ewe's theme changes while the browser runs: Settings follows
             shutil.copy(os.path.join(SPIKE, f"tokens-{other}.json"), tokens + ".new")

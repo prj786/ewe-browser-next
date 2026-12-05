@@ -96,7 +96,10 @@ python3 tests/home.py <binary> <out> [dark|light]       # the home page: search,
 python3 tests/downloads.py <binary> <out> [dark|light]  # downloads: the button, the panel, the dock's record
 python3 tests/redesign.py <binary> <out> [dark|light]   # the sidebar, the command bar, compact
 python3 tests/peek.py <binary> <out> [dark|light]       # Peek and split view
-python3 tests/pages.py <binary> <out> [dark|light]      # the user agent; Settings in ewe's look
+python3 tests/split_drag.py <binary> <out> [dark|light] # split view by dragging a tab onto the page
+python3 tests/tab_drag.py <binary> <out> [dark|light]   # dragging pairs, groups' labels and pins; grouping by dropping
+python3 tests/groups.py <binary> <out> [dark|light]     # a group's label: a small box, its hover too
+python3 tests/pages.py <binary> <out> [dark|light]      # the user agent; Settings in ewe's look; the layout and memory defaults
 python3 tests/window.py <binary> <out> [dark|light]     # fullscreen, dragging, panels, the ewe account
 python3 tests/safe_fill.py <binary>; python3 tests/safe_save.py <binary>
 ```
